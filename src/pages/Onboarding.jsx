@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Clock, ArrowLeft, CheckCircle2, XCircle, Loader2, Copy, Check, AlertTriangle, Eye, EyeOff } from 'lucide-react'
-import { testSupabaseConnection, initSupabase, executeInstallSQL } from '../lib/supabase'
+import { Clock, ArrowLeft, CheckCircle2, XCircle, Loader2, Copy, Check, AlertTriangle, ExternalLink } from 'lucide-react'
+import { testSupabaseConnection, initSupabase } from '../lib/supabase'
 import HelpButton from '../components/HelpButton'
 import { SQL_INSTALL_SCRIPT } from '../lib/sqlScript'
 
@@ -69,17 +69,24 @@ function StepWelcome({ onNext }) {
 function StepSupabase({ onNext, onBack }) {
   const [url, setUrl] = useState(localStorage.getItem('supabase_url') || '')
   const [anonKey, setAnonKey] = useState(localStorage.getItem('supabase_anon_key') || '')
-  const [secretKey, setSecretKey] = useState('')
-  const [showSecret, setShowSecret] = useState(false)
-  const [status, setStatus] = useState('idle') // idle, connecting, installing, connected, need_tables, error
-  const [statusMsg, setStatusMsg] = useState('')
+  const [status, setStatus] = useState('idle') // idle, connecting, connected, need_tables, error
   const [errorMsg, setErrorMsg] = useState('')
   const [sqlCopied, setSqlCopied] = useState(false)
+
+  // Extraire le project ref de l'URL pour construire le lien SQL Editor
+  const getProjectRef = () => {
+    const match = url.trim().match(/\/\/([^.]+)\.supabase/)
+    return match ? match[1] : null
+  }
+
+  const getSqlEditorUrl = () => {
+    const ref = getProjectRef()
+    return ref ? `https://supabase.com/dashboard/project/${ref}/sql/new` : null
+  }
 
   const handleConnect = async () => {
     if (!url || !anonKey) return
     setStatus('connecting')
-    setStatusMsg('Test de connexion...')
     setErrorMsg('')
 
     const result = await testSupabaseConnection(url.trim(), anonKey.trim())
@@ -90,37 +97,11 @@ function StepSupabase({ onNext, onBack }) {
       return
     }
 
-    // Connexion OK — sauvegarder dans localStorage (uniquement anon key)
     initSupabase(url.trim(), anonKey.trim())
 
     if (result.tablesExist) {
       setStatus('connected')
-      setStatusMsg('Connecté — tables trouvées')
-      return
-    }
-
-    // Tables absentes — tenter l'installation auto si clé secret fournie
-    if (secretKey.trim()) {
-      setStatus('installing')
-      setStatusMsg('Création des tables en cours...')
-
-      const installResult = await executeInstallSQL(url.trim(), secretKey.trim(), SQL_INSTALL_SCRIPT)
-
-      if (installResult.ok) {
-        // Vérifier que les tables sont bien là
-        const recheck = await testSupabaseConnection(url.trim(), anonKey.trim())
-        if (recheck.ok && recheck.tablesExist) {
-          setStatus('connected')
-          setStatusMsg('Connecté — 8 tables créées automatiquement')
-          return
-        }
-      }
-
-      // Installation auto échouée — fallback vers copie manuelle
-      setStatus('need_tables')
-      setErrorMsg(installResult.error || 'Installation automatique échouée. Utilisez le script SQL ci-dessous.')
     } else {
-      // Pas de clé secret → directement proposer la copie manuelle
       setStatus('need_tables')
     }
   }
@@ -137,14 +118,12 @@ function StepSupabase({ onNext, onBack }) {
 
   const handleRetryAfterSQL = async () => {
     setStatus('connecting')
-    setStatusMsg('Vérification des tables...')
     const result = await testSupabaseConnection(url.trim(), anonKey.trim())
     if (result.ok && result.tablesExist) {
       setStatus('connected')
-      setStatusMsg('Connecté — tables trouvées')
     } else if (result.ok) {
       setStatus('need_tables')
-      setErrorMsg('Tables toujours non détectées. Avez-vous exécuté le script SQL ?')
+      setErrorMsg('Tables toujours non détectées. Avez-vous bien cliqué "Run" dans le SQL Editor ?')
     } else {
       setStatus('error')
       setErrorMsg(result.error)
@@ -211,31 +190,6 @@ function StepSupabase({ onNext, onBack }) {
               className={inputClass}
             />
           </div>
-          <div>
-            <label className="block text-sm font-body font-medium text-on-surface mb-1.5">
-              Clé secret (installation uniquement)
-              <span className="ml-1 text-xs text-on-surface-variant/50 font-normal">— optionnelle</span>
-            </label>
-            <div className="relative">
-              <input
-                type={showSecret ? 'text' : 'password'}
-                value={secretKey}
-                onChange={(e) => { setSecretKey(e.target.value); setStatus('idle') }}
-                placeholder="sb_secret_xxx..."
-                className={`${inputClass} pr-12`}
-              />
-              <button
-                type="button"
-                onClick={() => setShowSecret(!showSecret)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-variant/40 hover:text-on-surface-variant transition-colors"
-              >
-                {showSecret ? <EyeOff size={18} strokeWidth={1.5} /> : <Eye size={18} strokeWidth={1.5} />}
-              </button>
-            </div>
-            <p className="mt-1.5 text-[11px] text-on-surface-variant/50 font-body leading-relaxed">
-              Si fournie, les tables seront créées automatiquement. Sinon vous devrez exécuter le script SQL manuellement. Cette clé est utilisée une seule fois puis supprimée — elle n'est jamais stockée.
-            </p>
-          </div>
         </div>
 
         {/* Statut */}
@@ -244,22 +198,22 @@ function StepSupabase({ onNext, onBack }) {
             {status === 'idle' && (
               <span className="text-on-surface-variant/60">En attente de connexion...</span>
             )}
-            {(status === 'connecting' || status === 'installing') && (
+            {status === 'connecting' && (
               <>
                 <Loader2 size={16} className="animate-spin text-primary" />
-                <span className="text-on-surface-variant">{statusMsg}</span>
+                <span className="text-on-surface-variant">Test de connexion en cours...</span>
               </>
             )}
             {status === 'connected' && (
               <>
                 <CheckCircle2 size={16} className="text-green-600" />
-                <span className="text-green-600 font-medium">{statusMsg}</span>
+                <span className="text-green-600 font-medium">Connecté — tables trouvées</span>
               </>
             )}
             {status === 'need_tables' && (
               <>
                 <AlertTriangle size={16} className="text-orange-500" />
-                <span className="text-orange-600 font-medium">Connexion réussie — tables non trouvées</span>
+                <span className="text-orange-600 font-medium">Connexion réussie — tables à créer</span>
               </>
             )}
             {status === 'error' && (
@@ -270,41 +224,84 @@ function StepSupabase({ onNext, onBack }) {
             )}
           </div>
 
-          {/* Bloc fallback instructions SQL */}
+          {/* Bloc instructions SQL numérotées */}
           {status === 'need_tables' && (
-            <div className="bg-orange-50 rounded-lg p-4 space-y-3">
+            <div className="bg-orange-50 rounded-xl p-5 space-y-4">
               {errorMsg && (
                 <p className="text-xs text-orange-700 font-body font-medium">{errorMsg}</p>
               )}
-              <p className="text-xs text-orange-800 font-body leading-relaxed">
-                Allez dans le <strong>SQL Editor</strong> de votre projet Supabase et exécutez le script d'installation :
+
+              <p className="text-sm text-orange-900 font-body font-semibold">
+                Créez les tables en 4 étapes :
               </p>
-              <button
-                onClick={handleCopySQL}
-                className={`w-full flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-body font-medium transition-colors ${
-                  sqlCopied
-                    ? 'bg-green-100 text-green-700'
-                    : 'bg-white text-orange-700 hover:bg-orange-100'
-                }`}
-              >
-                {sqlCopied ? (
-                  <>
-                    <Check size={16} strokeWidth={2} />
-                    Script copié dans le presse-papier !
-                  </>
-                ) : (
-                  <>
-                    <Copy size={16} strokeWidth={1.5} />
-                    Copier le script SQL
-                  </>
-                )}
-              </button>
-              <button
-                onClick={handleRetryAfterSQL}
-                className="w-full text-xs text-orange-600 font-body font-medium hover:text-orange-800 underline transition-colors"
-              >
-                J'ai exécuté le script → Revérifier
-              </button>
+
+              {/* Étape 1 */}
+              <div className="flex items-start gap-3">
+                <span className="shrink-0 w-6 h-6 rounded-full bg-primary text-on-primary text-xs font-body font-bold flex items-center justify-center">1</span>
+                <div className="flex-1">
+                  <p className="text-xs text-orange-800 font-body font-medium">Copiez le script SQL</p>
+                  <button
+                    onClick={handleCopySQL}
+                    className={`mt-1.5 w-full flex items-center justify-center gap-2 py-2 rounded-lg text-sm font-body font-medium transition-colors ${
+                      sqlCopied
+                        ? 'bg-green-100 text-green-700'
+                        : 'bg-white text-orange-700 hover:bg-orange-100'
+                    }`}
+                  >
+                    {sqlCopied ? (
+                      <><Check size={15} strokeWidth={2} /> Copié !</>
+                    ) : (
+                      <><Copy size={15} strokeWidth={1.5} /> Copier le script SQL</>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {/* Étape 2 */}
+              <div className="flex items-start gap-3">
+                <span className="shrink-0 w-6 h-6 rounded-full bg-primary text-on-primary text-xs font-body font-bold flex items-center justify-center">2</span>
+                <div className="flex-1">
+                  <p className="text-xs text-orange-800 font-body font-medium">Ouvrez le SQL Editor de votre projet</p>
+                  {getSqlEditorUrl() ? (
+                    <a
+                      href={getSqlEditorUrl()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-1.5 w-full flex items-center justify-center gap-2 py-2 rounded-lg text-sm font-body font-medium bg-white text-orange-700 hover:bg-orange-100 transition-colors"
+                    >
+                      Ouvrir le SQL Editor
+                      <ExternalLink size={14} strokeWidth={1.5} />
+                    </a>
+                  ) : (
+                    <p className="mt-1 text-[11px] text-orange-600 font-body">
+                      Ouvrez votre projet Supabase → SQL Editor → New query
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* Étape 3 */}
+              <div className="flex items-start gap-3">
+                <span className="shrink-0 w-6 h-6 rounded-full bg-primary text-on-primary text-xs font-body font-bold flex items-center justify-center">3</span>
+                <p className="text-xs text-orange-800 font-body font-medium pt-1">
+                  Collez le script et cliquez <strong>Run</strong>
+                </p>
+              </div>
+
+              {/* Étape 4 */}
+              <div className="flex items-start gap-3">
+                <span className="shrink-0 w-6 h-6 rounded-full bg-primary text-on-primary text-xs font-body font-bold flex items-center justify-center">4</span>
+                <div className="flex-1">
+                  <p className="text-xs text-orange-800 font-body font-medium">Revenez ici et vérifiez</p>
+                  <button
+                    onClick={handleRetryAfterSQL}
+                    className="mt-1.5 w-full flex items-center justify-center gap-2 py-2 rounded-lg text-sm font-body font-medium bg-white text-orange-700 hover:bg-orange-100 transition-colors"
+                  >
+                    <CheckCircle2 size={15} strokeWidth={1.5} />
+                    Revérifier la connexion
+                  </button>
+                </div>
+              </div>
             </div>
           )}
         </div>
@@ -312,12 +309,12 @@ function StepSupabase({ onNext, onBack }) {
         {/* CTA */}
         <button
           onClick={status === 'connected' ? onNext : handleConnect}
-          disabled={!url || !anonKey || status === 'connecting' || status === 'installing'}
+          disabled={!url || !anonKey || status === 'connecting'}
           className="mt-6 w-full bg-secondary hover:bg-secondary/90 disabled:opacity-40 disabled:cursor-not-allowed text-on-secondary font-body font-semibold uppercase tracking-wider text-sm px-6 py-3.5 rounded-lg transition-colors"
         >
-          {status === 'connected' ? 'Continuer' : (status === 'connecting' || status === 'installing') ? 'Installation...' : 'Connecter et installer'}
+          {status === 'connected' ? 'Continuer' : status === 'connecting' ? 'Connexion...' : 'Connecter et installer'}
         </button>
-        {status !== 'need_tables' && status !== 'connected' && (
+        {status === 'idle' && (
           <p className="mt-2 text-center text-xs text-on-surface-variant/60 font-body">
             Le script créera automatiquement les 8 tables nécessaires
           </p>
