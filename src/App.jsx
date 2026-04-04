@@ -10,6 +10,14 @@ import Hub from './pages/Hub'
 import Analysis from './pages/Analysis'
 import CloneProgress from './pages/CloneProgress'
 import CloneResult from './pages/CloneResult'
+import { hasSupabaseCredentials } from './lib/supabase'
+
+function DefaultRedirect() {
+  // Si Supabase est configuré dans localStorage, aller au Radar
+  // Sinon, aller à l'onboarding
+  const destination = hasSupabaseCredentials() ? '/radar' : '/onboarding'
+  return <Navigate to={destination} replace />
+}
 
 function App() {
   return (
@@ -31,8 +39,8 @@ function App() {
           <Route path="/hub" element={<Hub />} />
         </Route>
 
-        {/* Redirection par défaut */}
-        <Route path="*" element={<Navigate to="/onboarding" replace />} />
+        {/* Redirection intelligente */}
+        <Route path="*" element={<DefaultRedirect />} />
       </Routes>
     </BrowserRouter>
   )

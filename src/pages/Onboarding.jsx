@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Clock, ArrowLeft, HelpCircle, CheckCircle2, XCircle, Loader2 } from 'lucide-react'
-
-const SQL_SCRIPT = `-- Le script SQL sera chargé depuis docs/IDB_SUPABASE_SCHEMA_V1.sql`
+import { Clock, ArrowLeft, HelpCircle, CheckCircle2, XCircle, Loader2, Copy, Check, AlertTriangle } from 'lucide-react'
+import { testSupabaseConnection, initSupabase } from '../lib/supabase'
+import { SQL_INSTALL_SCRIPT } from '../lib/sqlScript'
 
 const API_SERVICES = [
   { id: 'apify', name: 'Apify', description: 'Scraping TikTok', required: true, fields: [{ key: 'apify_token', label: 'Token API', placeholder: 'apify_api_...' }] },
@@ -66,17 +66,57 @@ function StepWelcome({ onNext }) {
 
 // ─── Écran 2 : Connexion Supabase ───
 function StepSupabase({ onNext, onBack }) {
-  const [url, setUrl] = useState('')
-  const [anonKey, setAnonKey] = useState('')
-  const [status, setStatus] = useState('idle') // idle, connecting, connected, error
+  const [url, setUrl] = useState(localStorage.getItem('supabase_url') || '')
+  const [anonKey, setAnonKey] = useState(localStorage.getItem('supabase_anon_key') || '')
+  const [status, setStatus] = useState('idle') // idle, connecting, connected, need_tables, error
+  const [errorMsg, setErrorMsg] = useState('')
+  const [sqlCopied, setSqlCopied] = useState(false)
 
   const handleConnect = async () => {
     if (!url || !anonKey) return
     setStatus('connecting')
-    // Simulation — en production, on testerait la connexion et exécuterait le SQL
-    setTimeout(() => {
+    setErrorMsg('')
+
+    const result = await testSupabaseConnection(url.trim(), anonKey.trim())
+
+    if (!result.ok) {
+      setStatus('error')
+      setErrorMsg(result.error)
+      return
+    }
+
+    // Connexion OK — sauvegarder dans localStorage
+    initSupabase(url.trim(), anonKey.trim())
+
+    if (result.tablesExist) {
       setStatus('connected')
-    }, 1500)
+    } else {
+      setStatus('need_tables')
+    }
+  }
+
+  const handleCopySQL = async () => {
+    try {
+      await navigator.clipboard.writeText(SQL_INSTALL_SCRIPT)
+      setSqlCopied(true)
+      setTimeout(() => setSqlCopied(false), 3000)
+    } catch {
+      // Fallback : sélection textarea
+    }
+  }
+
+  const handleRetryAfterSQL = async () => {
+    setStatus('connecting')
+    const result = await testSupabaseConnection(url.trim(), anonKey.trim())
+    if (result.ok && result.tablesExist) {
+      setStatus('connected')
+    } else if (result.ok) {
+      setStatus('need_tables')
+      setErrorMsg('Tables toujours non détectées. Avez-vous exécuté le script SQL ?')
+    } else {
+      setStatus('error')
+      setErrorMsg(result.error)
+    }
   }
 
   return (
@@ -115,7 +155,7 @@ function StepSupabase({ onNext, onBack }) {
             <input
               type="text"
               value={url}
-              onChange={(e) => setUrl(e.target.value)}
+              onChange={(e) => { setUrl(e.target.value); setStatus('idle') }}
               placeholder="https://xxxx.supabase.co"
               className="w-full px-4 py-3 rounded-lg bg-primary-fixed/20 font-body text-sm text-on-surface placeholder:text-on-surface-variant/50 outline-none focus:ring-2 focus:ring-primary/40 transition-all"
             />
@@ -127,7 +167,7 @@ function StepSupabase({ onNext, onBack }) {
             <input
               type="text"
               value={anonKey}
-              onChange={(e) => setAnonKey(e.target.value)}
+              onChange={(e) => { setAnonKey(e.target.value); setStatus('idle') }}
               placeholder="eyJhbGciOiJI..."
               className="w-full px-4 py-3 rounded-lg bg-primary-fixed/20 font-body text-sm text-on-surface placeholder:text-on-surface-variant/50 outline-none focus:ring-2 focus:ring-primary/40 transition-all"
             />
@@ -135,41 +175,89 @@ function StepSupabase({ onNext, onBack }) {
         </div>
 
         {/* Statut */}
-        <div className="mt-4 flex items-center gap-2 text-sm font-body">
-          {status === 'idle' && (
-            <span className="text-on-surface-variant/60">En attente de connexion...</span>
-          )}
-          {status === 'connecting' && (
-            <>
-              <Loader2 size={16} className="animate-spin text-primary" />
-              <span className="text-on-surface-variant">Connexion en cours...</span>
-            </>
-          )}
-          {status === 'connected' && (
-            <>
-              <CheckCircle2 size={16} className="text-green-600" />
-              <span className="text-green-600 font-medium">Connecté — 8 tables créées</span>
-            </>
-          )}
-          {status === 'error' && (
-            <>
-              <XCircle size={16} className="text-error" />
-              <span className="text-error">Erreur de connexion</span>
-            </>
+        <div className="mt-4 space-y-2">
+          <div className="flex items-center gap-2 text-sm font-body">
+            {status === 'idle' && (
+              <span className="text-on-surface-variant/60">En attente de connexion...</span>
+            )}
+            {status === 'connecting' && (
+              <>
+                <Loader2 size={16} className="animate-spin text-primary" />
+                <span className="text-on-surface-variant">Test de connexion en cours...</span>
+              </>
+            )}
+            {status === 'connected' && (
+              <>
+                <CheckCircle2 size={16} className="text-green-600" />
+                <span className="text-green-600 font-medium">Connecté — tables trouvées</span>
+              </>
+            )}
+            {status === 'need_tables' && (
+              <>
+                <AlertTriangle size={16} className="text-orange-500" />
+                <span className="text-orange-600 font-medium">Connexion réussie — tables non trouvées</span>
+              </>
+            )}
+            {status === 'error' && (
+              <>
+                <XCircle size={16} className="text-error" />
+                <span className="text-error">{errorMsg || 'Erreur de connexion'}</span>
+              </>
+            )}
+          </div>
+
+          {/* Bloc instructions SQL */}
+          {status === 'need_tables' && (
+            <div className="bg-orange-50 rounded-lg p-4 space-y-3">
+              <p className="text-xs text-orange-800 font-body leading-relaxed">
+                Les tables ne sont pas encore créées. Allez dans le <strong>SQL Editor</strong> de votre projet Supabase et exécutez le script d'installation :
+              </p>
+              <button
+                onClick={handleCopySQL}
+                className={`w-full flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-body font-medium transition-colors ${
+                  sqlCopied
+                    ? 'bg-green-100 text-green-700'
+                    : 'bg-white text-orange-700 hover:bg-orange-100'
+                }`}
+              >
+                {sqlCopied ? (
+                  <>
+                    <Check size={16} strokeWidth={2} />
+                    Script copié dans le presse-papier !
+                  </>
+                ) : (
+                  <>
+                    <Copy size={16} strokeWidth={1.5} />
+                    Copier le script SQL
+                  </>
+                )}
+              </button>
+              <button
+                onClick={handleRetryAfterSQL}
+                className="w-full text-xs text-orange-600 font-body font-medium hover:text-orange-800 underline transition-colors"
+              >
+                J'ai exécuté le script → Revérifier
+              </button>
+              {errorMsg && status === 'need_tables' && (
+                <p className="text-xs text-orange-600 font-body">{errorMsg}</p>
+              )}
+            </div>
           )}
         </div>
 
         {/* CTA */}
         <button
           onClick={status === 'connected' ? onNext : handleConnect}
-          disabled={!url || !anonKey}
+          disabled={!url || !anonKey || status === 'connecting'}
           className="mt-6 w-full bg-secondary hover:bg-secondary/90 disabled:opacity-40 disabled:cursor-not-allowed text-on-secondary font-body font-semibold uppercase tracking-wider text-sm px-6 py-3.5 rounded-lg transition-colors"
         >
-          {status === 'connected' ? 'Continuer' : 'Connecter et installer'}
+          {status === 'connected' ? 'Continuer' : status === 'connecting' ? 'Connexion...' : 'Connecter et installer'}
         </button>
-        <p className="mt-2 text-center text-xs text-on-surface-variant/60 font-body">
-          Le script créera automatiquement les 8 tables nécessaires
-        </p>
+        {status !== 'need_tables' && (
+          <p className="mt-2 text-center text-xs text-on-surface-variant/60 font-body">
+            Le script créera automatiquement les 8 tables nécessaires
+          </p>
+        )}
 
         {/* Retour */}
         <button
