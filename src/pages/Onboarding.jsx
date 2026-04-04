@@ -1,19 +1,51 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Clock, ArrowLeft, CheckCircle2, XCircle, Loader2, Copy, Check, AlertTriangle, ExternalLink } from 'lucide-react'
+import { Clock, ArrowLeft, CheckCircle2, XCircle, Loader2, Copy, Check, AlertTriangle, ExternalLink, Eye, EyeOff, HelpCircle } from 'lucide-react'
 import { testSupabaseConnection, initSupabase } from '../lib/supabase'
 import HelpButton from '../components/HelpButton'
 import { SQL_INSTALL_SCRIPT } from '../lib/sqlScript'
 
 const API_SERVICES = [
-  { id: 'apify', name: 'Apify', description: 'Scraping TikTok', required: true, fields: [{ key: 'apify_token', label: 'Token API', placeholder: 'apify_api_...' }] },
-  { id: 'gemini', name: 'Gemini', description: 'Analyse vidéo IA', required: true, fields: [{ key: 'gemini_key', label: 'Clé API', placeholder: 'AIza...' }] },
-  { id: 'cloudinary', name: 'Cloudinary', description: 'Stockage média', required: true, fields: [{ key: 'cloudinary_url', label: 'Cloud URL', placeholder: 'cloudinary://...' }] },
-  { id: 'kie', name: 'KIE.ai', description: 'Génération vidéo', required: true, fields: [{ key: 'kie_key', label: 'Clé API', placeholder: 'kie_...' }] },
-  { id: 'fal', name: 'Fal.ai', description: 'Montage vidéo', required: true, fields: [{ key: 'fal_key', label: 'Clé API', placeholder: 'fal_...' }] },
-  { id: 'uploadpost', name: 'UploadPost', description: 'Publication TikTok', required: true, fields: [{ key: 'uploadpost_key', label: 'Clé API', placeholder: 'up_...' }] },
-  { id: 'openrouter', name: 'OpenRouter', description: 'IA avancée', required: false, fields: [{ key: 'openrouter_key', label: 'Clé API', placeholder: 'sk-or-...' }] },
+  { id: 'apify', name: 'Apify', description: 'Scraping TikTok', required: true, lsKey: 'apify_token', placeholder: 'apify_api_...', sectionId: 'onboarding_apify', testable: true },
+  { id: 'gemini', name: 'Gemini', description: 'Analyse vidéo IA', required: true, lsKey: 'gemini_key', placeholder: 'AIza...', sectionId: 'onboarding_gemini', testable: true },
+  { id: 'cloudinary', name: 'Cloudinary', description: 'Stockage média', required: true, lsKey: 'cloudinary_url', placeholder: 'cloudinary://...', sectionId: 'onboarding_cloudinary', testable: false },
+  { id: 'kie', name: 'KIE.ai', description: 'Génération vidéo', required: true, lsKey: 'kie_key', placeholder: 'kie_...', sectionId: 'onboarding_kie', testable: true },
+  { id: 'fal', name: 'Fal.ai', description: 'Montage vidéo', required: true, lsKey: 'fal_key', placeholder: 'fal_...', sectionId: 'onboarding_fal', testable: false },
+  { id: 'uploadpost', name: 'UploadPost', description: 'Publication TikTok', required: true, lsKey: 'uploadpost_key', placeholder: 'up_...', sectionId: 'onboarding_uploadpost', testable: false },
+  { id: 'openrouter', name: 'OpenRouter', description: 'IA avancée', required: false, lsKey: 'openrouter_key', placeholder: 'sk-or-...', sectionId: 'onboarding_openrouter', testable: true },
 ]
+
+// Fonctions de test pour chaque service
+async function testServiceKey(serviceId, key) {
+  try {
+    switch (serviceId) {
+      case 'apify': {
+        const res = await fetch(`https://api.apify.com/v2/users/me?token=${key}`)
+        return res.ok
+      }
+      case 'gemini': {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${key}`)
+        return res.ok
+      }
+      case 'kie': {
+        const res = await fetch('https://api.kie.ai/api/v1/user/credits', {
+          headers: { 'Authorization': `Bearer ${key}` },
+        })
+        return res.ok
+      }
+      case 'openrouter': {
+        const res = await fetch('https://openrouter.ai/api/v1/models', {
+          headers: { 'Authorization': `Bearer ${key}` },
+        })
+        return res.ok
+      }
+      default:
+        return true // Non testable → considéré OK
+    }
+  } catch {
+    return false
+  }
+}
 
 // ─── Stepper dots ───
 function StepperDots({ current, total }) {
@@ -336,24 +368,71 @@ function StepSupabase({ onNext, onBack }) {
 
 // ─── Écran 3 : Clés API ───
 function StepApiKeys({ onNext, onBack }) {
-  const [keys, setKeys] = useState({})
+  // Charger les clés existantes depuis localStorage
+  const [keys, setKeys] = useState(() => {
+    const loaded = {}
+    API_SERVICES.forEach(s => {
+      const v = localStorage.getItem(s.lsKey)
+      if (v) loaded[s.id] = v
+    })
+    return loaded
+  })
+  const [statuses, setStatuses] = useState(() => {
+    const init = {}
+    API_SERVICES.forEach(s => {
+      init[s.id] = localStorage.getItem(s.lsKey) ? 'saved' : 'idle'
+    })
+    return init
+  })
   const [editing, setEditing] = useState(null)
   const [tempValue, setTempValue] = useState('')
+  const [showPassword, setShowPassword] = useState({})
 
-  const getStatus = (serviceId) => {
-    if (keys[serviceId]) return 'connected'
-    return 'not_configured'
-  }
+  const connectedCount = Object.values(keys).filter(Boolean).length
 
-  const handleSave = (serviceId) => {
-    if (tempValue.trim()) {
-      setKeys(prev => ({ ...prev, [serviceId]: tempValue.trim() }))
+  const handleTest = async (service) => {
+    const value = tempValue.trim()
+    if (!value) return
+
+    setStatuses(prev => ({ ...prev, [service.id]: 'testing' }))
+
+    if (service.testable) {
+      const ok = await testServiceKey(service.id, value)
+      if (ok) {
+        localStorage.setItem(service.lsKey, value)
+        setKeys(prev => ({ ...prev, [service.id]: value }))
+        setStatuses(prev => ({ ...prev, [service.id]: 'connected' }))
+        setEditing(null)
+        setTempValue('')
+      } else {
+        setStatuses(prev => ({ ...prev, [service.id]: 'error' }))
+      }
+    } else {
+      // Non testable → sauvegarder directement
+      localStorage.setItem(service.lsKey, value)
+      setKeys(prev => ({ ...prev, [service.id]: value }))
+      setStatuses(prev => ({ ...prev, [service.id]: 'saved' }))
+      setEditing(null)
+      setTempValue('')
     }
-    setEditing(null)
-    setTempValue('')
   }
 
-  const connectedCount = Object.keys(keys).length
+  const getStatusDot = (id) => {
+    const s = statuses[id]
+    if (s === 'connected' || s === 'saved') return 'bg-green-500'
+    if (s === 'error') return 'bg-red-500'
+    if (s === 'testing') return 'bg-orange-400 animate-pulse'
+    return 'bg-outline-variant/40'
+  }
+
+  const getStatusText = (id) => {
+    const s = statuses[id]
+    if (s === 'connected') return 'Connecté'
+    if (s === 'saved') return 'Sauvegardé'
+    if (s === 'error') return 'Erreur'
+    if (s === 'testing') return 'Test...'
+    return 'Non configuré'
+  }
 
   return (
     <div className="flex flex-col items-center justify-center min-h-screen bg-background p-8">
@@ -377,95 +456,102 @@ function StepApiKeys({ onNext, onBack }) {
         </p>
 
         {/* Liste services */}
-        <div className="mt-6 space-y-0">
+        <div className="mt-6">
           {API_SERVICES.map((service) => {
-            const st = getStatus(service.id)
             const isEditing = editing === service.id
+            const hasKey = !!keys[service.id]
             return (
-              <div key={service.id} className="flex items-center justify-between py-3.5">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center">
-                    <span className="text-xs font-body font-semibold text-on-surface-variant">
-                      {service.name.charAt(0)}
-                    </span>
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-body font-medium text-sm text-on-surface">
-                        {service.name}
+              <div key={service.id} className="py-3">
+                {/* Ligne principale */}
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center">
+                      <span className="text-xs font-body font-semibold text-on-surface-variant">
+                        {service.name.charAt(0)}
                       </span>
-                      {!service.required && (
-                        <span className="text-xs text-on-surface-variant/60 font-body italic">
-                          (optionnel)
-                        </span>
-                      )}
                     </div>
-                    <span className="text-xs text-on-surface-variant font-body">
-                      {service.description}
-                    </span>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-body font-medium text-sm text-on-surface">{service.name}</span>
+                        {!service.required && (
+                          <span className="text-xs text-on-surface-variant/60 font-body italic">(optionnel)</span>
+                        )}
+                      </div>
+                      <span className="text-xs text-on-surface-variant font-body">{service.description}</span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className={`w-2 h-2 rounded-full ${getStatusDot(service.id)}`} />
+                    <span className="text-[10px] font-body text-on-surface-variant/60 w-16">{getStatusText(service.id)}</span>
+                    <HelpButton
+                      sectionId={service.sectionId}
+                      title={service.name}
+                      description={service.description}
+                    />
+                    {!isEditing && (
+                      <button
+                        onClick={() => { setEditing(service.id); setTempValue(keys[service.id] || '') }}
+                        className="px-3 py-1.5 rounded-lg text-xs font-body font-medium text-on-surface-variant bg-surface-container hover:bg-surface-container-high transition-colors"
+                      >
+                        {hasKey ? 'Modifier' : 'Configurer'}
+                      </button>
+                    )}
                   </div>
                 </div>
-                <div className="flex items-center gap-3">
-                  {st === 'connected' ? (
-                    <>
-                      <div className="flex items-center gap-1.5">
-                        <div className="w-2 h-2 rounded-full bg-green-500" />
-                        <span className="text-xs font-body text-green-600">Connecté</span>
-                      </div>
-                      <button className="text-xs font-body font-medium text-on-surface-variant/60 hover:text-on-surface transition-colors">
-                        <HelpCircle size={16} strokeWidth={1.5} className="text-on-surface-variant/40" />
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <div className="flex items-center gap-1.5">
-                        <div className="w-2 h-2 rounded-full bg-orange-400" />
-                        <span className="text-xs font-body text-on-surface-variant/60">Non configuré</span>
-                      </div>
-                      <button className="text-xs font-body font-medium text-on-surface-variant/40">
-                        <HelpCircle size={16} strokeWidth={1.5} />
-                      </button>
-                    </>
-                  )}
-                  {isEditing ? (
-                    <div className="flex items-center gap-2">
+
+                {/* Champ de saisie (étendu) */}
+                {isEditing && (
+                  <div className="mt-2 ml-11 flex items-center gap-2">
+                    <div className="relative flex-1">
                       <input
-                        type="text"
+                        type={showPassword[service.id] ? 'text' : 'password'}
                         value={tempValue}
-                        onChange={(e) => setTempValue(e.target.value)}
-                        placeholder={service.fields[0].placeholder}
-                        className="w-40 px-3 py-1.5 rounded-lg bg-surface-container-highest text-xs font-body outline-none focus:ring-2 focus:ring-primary/40"
+                        onChange={(e) => { setTempValue(e.target.value); setStatuses(prev => ({ ...prev, [service.id]: 'idle' })) }}
+                        placeholder={service.placeholder}
+                        className="w-full px-3 py-2 pr-9 rounded-lg bg-surface-container-highest/50 text-xs font-body text-on-surface outline-none focus:ring-2 focus:ring-primary/40"
                         autoFocus
-                        onKeyDown={(e) => e.key === 'Enter' && handleSave(service.id)}
+                        onKeyDown={(e) => e.key === 'Enter' && handleTest(service)}
                       />
                       <button
-                        onClick={() => handleSave(service.id)}
-                        className="text-xs font-body font-medium text-primary"
+                        type="button"
+                        onClick={() => setShowPassword(prev => ({ ...prev, [service.id]: !prev[service.id] }))}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-on-surface-variant/30 hover:text-on-surface-variant transition-colors"
                       >
-                        OK
+                        {showPassword[service.id] ? <EyeOff size={14} /> : <Eye size={14} />}
                       </button>
                     </div>
-                  ) : (
                     <button
-                      onClick={() => {
-                        setEditing(service.id)
-                        setTempValue(keys[service.id] || '')
-                      }}
-                      className="px-3 py-1.5 rounded-lg text-xs font-body font-medium text-on-surface-variant bg-surface-container hover:bg-surface-container-high transition-colors"
+                      onClick={() => handleTest(service)}
+                      disabled={!tempValue.trim() || statuses[service.id] === 'testing'}
+                      className="px-3 py-2 rounded-lg text-xs font-body font-medium bg-primary text-on-primary hover:bg-primary/90 disabled:opacity-40 transition-colors flex items-center gap-1 whitespace-nowrap"
                     >
-                      {st === 'connected' ? 'Modifier' : 'Configurer'}
+                      {statuses[service.id] === 'testing' ? (
+                        <Loader2 size={12} className="animate-spin" />
+                      ) : (
+                        <Check size={12} strokeWidth={2} />
+                      )}
+                      {service.testable ? 'Tester' : 'Sauver'}
                     </button>
-                  )}
-                </div>
+                    <button
+                      onClick={() => { setEditing(null); setTempValue('') }}
+                      className="text-on-surface-variant/40 hover:text-on-surface-variant transition-colors"
+                    >
+                      <XCircle size={16} strokeWidth={1.5} />
+                    </button>
+                  </div>
+                )}
+                {statuses[service.id] === 'error' && (
+                  <p className="mt-1 ml-11 text-[10px] text-error font-body">Clé invalide. Vérifiez et réessayez.</p>
+                )}
               </div>
             )
           })}
         </div>
 
         {/* Info */}
-        <div className="mt-6 bg-surface-container rounded-lg px-4 py-3">
+        <div className="mt-4 bg-surface-container rounded-lg px-4 py-3">
           <p className="text-xs text-on-surface-variant font-body text-center">
-            Vous pourrez ajouter les clés manquantes plus tard dans les Settings
+            Seul Apify est requis pour commencer. Les autres services peuvent être configurés plus tard dans les Paramètres.
           </p>
         </div>
 
@@ -492,8 +578,11 @@ function StepApiKeys({ onNext, onBack }) {
 }
 
 // ─── Écran 4 : C'est prêt ───
-function StepReady() {
+function StepReady({ onBackToKeys }) {
   const navigate = useNavigate()
+
+  // Compter les services configurés
+  const configuredCount = API_SERVICES.filter(s => !!localStorage.getItem(s.lsKey)).length
 
   return (
     <div className="flex flex-col items-center justify-center min-h-screen bg-background p-8">
@@ -524,20 +613,20 @@ function StepReady() {
           Commencez par détecter les tendances TikTok.
         </p>
 
-        {/* Récap */}
+        {/* Récap dynamique */}
         <div className="mt-6 flex items-center justify-center gap-4">
           <span className="bg-surface-container px-4 py-2 rounded-lg text-sm font-body font-medium text-on-surface">
-            8 tables créées
+            Base de données connectée
           </span>
           <span className="bg-surface-container px-4 py-2 rounded-lg text-sm font-body font-medium text-on-surface">
-            1 service connecté
+            {configuredCount} service{configuredCount > 1 ? 's' : ''} configuré{configuredCount > 1 ? 's' : ''}
           </span>
         </div>
 
         {/* CTA */}
         <button
           onClick={() => navigate('/radar')}
-          className="mt-8 w-full bg-on-surface hover:bg-on-surface/90 text-inverse-on-surface font-body font-semibold text-sm px-6 py-3.5 rounded-lg transition-colors"
+          className="mt-8 w-full bg-primary hover:bg-primary/90 text-on-primary font-body font-semibold text-sm px-6 py-3.5 rounded-lg transition-colors"
         >
           Lancer le Radar
         </button>
@@ -545,7 +634,7 @@ function StepReady() {
         {/* Liens secondaires */}
         <div className="mt-4 flex items-center justify-center gap-4">
           <button
-            onClick={() => navigate('/settings')}
+            onClick={onBackToKeys}
             className="text-sm text-primary font-body font-medium hover:underline"
           >
             Configurer d'autres services
@@ -560,7 +649,6 @@ function StepReady() {
         </div>
       </div>
 
-      {/* Footer élargi comme la maquette */}
       <footer className="mt-8 text-center">
         <p className="text-xs text-on-surface-variant/50 font-body">
           NANAKIA — IMPORTATEUR DE BUZZ V1.0
@@ -596,7 +684,7 @@ export default function Onboarding() {
     case 2:
       return <StepApiKeys onNext={() => setStep(3)} onBack={() => setStep(1)} />
     case 3:
-      return <StepReady />
+      return <StepReady onBackToKeys={() => setStep(2)} />
     default:
       return <StepWelcome onNext={() => setStep(1)} />
   }
