@@ -1,11 +1,315 @@
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { Copy, Sparkles, ShoppingBag, Check, Eye } from 'lucide-react'
+import HelpButton from '../components/HelpButton'
+import ScoreCircle from '../components/ScoreCircle'
+
+const CLONE_MODES = [
+  {
+    id: 'faithful',
+    icon: Copy,
+    title: 'FIDÈLE',
+    description: 'Reproduit quasi identique.',
+    detail: 'Seule modif : la langue.',
+  },
+  {
+    id: 'intelligent',
+    icon: Sparkles,
+    title: 'INTELLIGENT',
+    description: 'Même structure, ton style.',
+    detail: 'Décris ta vision créative.',
+  },
+  {
+    id: 'brand',
+    icon: ShoppingBag,
+    title: 'MARQUE',
+    description: 'Même mécanique, ton produit.',
+    detail: 'Photo + description requis.',
+  },
+]
+
+const AI_MODELS = [
+  { id: 'seedance', name: 'Seedance 1.5 Pro', price: 0.10, recommended: true },
+  { id: 'kling', name: 'Kling 3.0', price: 0.60, recommended: false },
+  { id: 'grok', name: 'Grok Imagine', price: 0.10, recommended: false },
+]
+
+const LANGUAGES = [
+  { code: 'fr', label: 'Français' },
+  { code: 'en', label: 'English' },
+  { code: 'es', label: 'Español' },
+  { code: 'de', label: 'Deutsch' },
+  { code: 'pt', label: 'Português' },
+  { code: 'it', label: 'Italiano' },
+]
+
 export default function Clone() {
+  const navigate = useNavigate()
+  const [mode, setMode] = useState('intelligent')
+  const [keepAudio, setKeepAudio] = useState(true)
+  const [model, setModel] = useState('seedance')
+  const [language, setLanguage] = useState('fr')
+  const [creative, setCreative] = useState('')
+  const [brandPhoto, setBrandPhoto] = useState('')
+  const [brandDesc, setBrandDesc] = useState('')
+
+  const selectedModel = AI_MODELS.find(m => m.id === model)
+  const clipCount = 9
+  const totalCost = (selectedModel?.price || 0) * clipCount
+
+  const handleLaunch = () => {
+    navigate('/clone/progress')
+  }
+
   return (
-    <div>
-      <h1 className="font-headline font-black text-3xl text-on-surface tracking-tight">
-        CLONE
-      </h1>
-      <p className="mt-2 text-on-surface-variant font-body">
-        Clonez les vidéos virales avec 3 modes : Fidèle, Intelligent, Marque.
+    <div className="max-w-4xl">
+      {/* Breadcrumb */}
+      <div className="flex items-center justify-between mb-1">
+        <p className="text-xs font-body text-on-surface-variant/50 uppercase tracking-wider">
+          Vidéos &gt; @isa_dance &gt; <span className="text-on-surface-variant">Cloner</span>
+        </p>
+        <span className="text-xs font-body font-semibold text-on-surface-variant uppercase tracking-widest">
+          Clone Configuration
+        </span>
+      </div>
+
+      <div className="flex items-center gap-4 mb-8">
+        <h1 className="font-headline font-black text-3xl text-on-surface tracking-tight">
+          CLONER
+        </h1>
+        <HelpButton
+          variant="pill"
+          title="Comment fonctionne le clonage"
+          description="Le clonage analyse la vidéo source avec Gemini, extrait les frames clés, génère de nouveaux clips via IA, puis assemble le tout en une vidéo finale."
+        />
+      </div>
+
+      {/* Card récap vidéo source */}
+      <div className="bg-surface-container-lowest rounded-xl p-6 shadow-ambient flex items-center gap-5 mb-8">
+        <div className="w-24 h-32 rounded-xl bg-gradient-to-br from-on-surface/20 to-on-surface/5 flex items-center justify-center shrink-0">
+          <span className="text-3xl">🎬</span>
+        </div>
+        <div className="flex-1">
+          <p className="text-[10px] font-body font-semibold text-primary uppercase tracking-widest mb-1">
+            Source
+          </p>
+          <h3 className="font-headline font-black text-lg text-on-surface tracking-tight">
+            @isa_dance
+          </h3>
+          <p className="font-body text-sm text-on-surface-variant">
+            #fruitstory — Viral Trend
+          </p>
+          <div className="mt-2 flex items-center gap-4">
+            <span className="text-xs font-body text-on-surface-variant">
+              <span className="text-[10px] font-semibold uppercase tracking-widest text-on-surface-variant/60">Vues</span>{' '}
+              <span className="font-semibold text-on-surface text-sm">570K</span>
+            </span>
+            <span className="text-xs font-body text-on-surface-variant">
+              <span className="text-[10px] font-semibold uppercase tracking-widest text-on-surface-variant/60">Buzz Score</span>{' '}
+              <span className="font-semibold text-on-surface text-sm">92</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* ─── Mode de clonage ─── */}
+      <div className="mb-8">
+        <h2 className="text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-widest mb-4">
+          Mode de clonage
+        </h2>
+        <div className="grid grid-cols-3 gap-4">
+          {CLONE_MODES.map((m) => {
+            const Icon = m.icon
+            const isSelected = mode === m.id
+            return (
+              <button
+                key={m.id}
+                onClick={() => setMode(m.id)}
+                className={`p-6 rounded-xl text-left transition-all ${
+                  isSelected
+                    ? 'bg-surface-container-lowest shadow-ambient ring-2 ring-primary'
+                    : 'bg-surface-container-lowest shadow-ambient hover:shadow-ambient-hover'
+                }`}
+              >
+                <Icon
+                  size={24}
+                  strokeWidth={1.5}
+                  className={isSelected ? 'text-primary' : 'text-on-surface-variant/40'}
+                />
+                <h3 className={`mt-3 font-headline font-black text-sm tracking-tight ${
+                  isSelected ? 'text-primary' : 'text-on-surface'
+                }`}>
+                  {m.title}
+                </h3>
+                <p className="mt-1 font-body text-xs text-on-surface-variant">{m.description}</p>
+                <p className="font-body text-xs text-on-surface-variant/50 italic">{m.detail}</p>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      {/* ─── Audio + Paramètres côte à côte ─── */}
+      <div className="grid grid-cols-2 gap-4 mb-8">
+        {/* Audio */}
+        <div className="bg-surface-container-lowest rounded-xl p-6 shadow-ambient">
+          <h2 className="text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-widest mb-4">
+            Audio
+          </h2>
+          <label className="flex items-start gap-3 cursor-pointer">
+            <div
+              className={`mt-0.5 w-5 h-5 rounded flex items-center justify-center shrink-0 transition-colors ${
+                keepAudio ? 'bg-primary' : 'bg-surface-container-highest'
+              }`}
+              onClick={() => setKeepAudio(!keepAudio)}
+            >
+              {keepAudio && <Check size={14} strokeWidth={2.5} className="text-white" />}
+            </div>
+            <div onClick={() => setKeepAudio(!keepAudio)}>
+              <p className="font-body text-sm font-medium text-on-surface">
+                Conserver l'audio original de la vidéo TikTok
+              </p>
+              <p className="font-body text-xs text-on-surface-variant mt-0.5">
+                Musique, voix off, sons d'ambiance.
+              </p>
+              <p className="font-body text-[10px] text-on-surface-variant/50 mt-2 uppercase tracking-wider font-semibold">
+                Recommandé quand la musique est liée à la trend
+              </p>
+            </div>
+          </label>
+        </div>
+
+        {/* Paramètres adaptatifs */}
+        <div className="bg-surface-container-lowest rounded-xl p-6 shadow-ambient">
+          <h2 className="text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-widest mb-4">
+            Paramètres
+          </h2>
+
+          {mode === 'faithful' && (
+            <div>
+              <label className="block text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-widest mb-2">
+                Langue cible
+              </label>
+              <select
+                value={language}
+                onChange={(e) => setLanguage(e.target.value)}
+                className="w-full px-4 py-3 rounded-lg bg-surface-container-highest/50 font-body text-sm text-on-surface appearance-none outline-none focus:ring-2 focus:ring-primary/40 transition-all cursor-pointer"
+              >
+                {LANGUAGES.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}
+              </select>
+            </div>
+          )}
+
+          {mode === 'intelligent' && (
+            <div className="space-y-4">
+              <div>
+                <label className="block text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-widest mb-2">
+                  Langue cible
+                </label>
+                <select
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value)}
+                  className="w-full px-4 py-3 rounded-lg bg-surface-container-highest/50 font-body text-sm text-on-surface appearance-none outline-none focus:ring-2 focus:ring-primary/40 transition-all cursor-pointer"
+                >
+                  {LANGUAGES.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-widest mb-2">
+                  Vos recommandations créatives
+                </label>
+                <textarea
+                  value={creative}
+                  onChange={(e) => setCreative(e.target.value)}
+                  placeholder="Ex : Personnages cartoon Pixar dans une cuisine, ambiance fun et colorée..."
+                  rows={3}
+                  className="w-full px-4 py-3 rounded-lg bg-surface-container-highest/50 font-body text-sm text-on-surface placeholder:text-on-surface-variant/40 outline-none focus:ring-2 focus:ring-primary/40 transition-all resize-none"
+                />
+              </div>
+            </div>
+          )}
+
+          {mode === 'brand' && (
+            <div className="space-y-4">
+              <div>
+                <label className="block text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-widest mb-2">
+                  Photo du produit (URL)
+                </label>
+                <input
+                  type="text"
+                  value={brandPhoto}
+                  onChange={(e) => setBrandPhoto(e.target.value)}
+                  placeholder="https://cloudinary.com/..."
+                  className="w-full px-4 py-3 rounded-lg bg-surface-container-highest/50 font-body text-sm text-on-surface placeholder:text-on-surface-variant/40 outline-none focus:ring-2 focus:ring-primary/40 transition-all"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-widest mb-2">
+                  Description du produit
+                </label>
+                <textarea
+                  value={brandDesc}
+                  onChange={(e) => setBrandDesc(e.target.value)}
+                  placeholder="Décrivez votre produit, ses caractéristiques, son positionnement..."
+                  rows={3}
+                  className="w-full px-4 py-3 rounded-lg bg-surface-container-highest/50 font-body text-sm text-on-surface placeholder:text-on-surface-variant/40 outline-none focus:ring-2 focus:ring-primary/40 transition-all resize-none"
+                />
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* ─── Modèle IA ─── */}
+      <div className="mb-8">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-widest">
+            Modèle IA
+          </h2>
+          <p className="text-xs font-body text-on-surface-variant/60">
+            Coût estimé total : <span className="font-semibold text-on-surface">~${totalCost.toFixed(2)}</span>
+            <span className="text-on-surface-variant/40"> ({clipCount} clips)</span>
+          </p>
+        </div>
+        <div className="grid grid-cols-3 gap-4">
+          {AI_MODELS.map((m) => {
+            const isSelected = model === m.id
+            return (
+              <button
+                key={m.id}
+                onClick={() => setModel(m.id)}
+                className={`p-5 rounded-xl text-left transition-all ${
+                  isSelected
+                    ? 'bg-surface-container-lowest shadow-ambient ring-2 ring-primary'
+                    : 'bg-surface-container-lowest shadow-ambient hover:shadow-ambient-hover'
+                }`}
+              >
+                <div className="flex items-center gap-2">
+                  <span className="font-body font-semibold text-sm text-on-surface">{m.name}</span>
+                  {m.recommended && (
+                    <span className="bg-primary/15 text-primary text-[9px] font-body font-bold px-2 py-0.5 rounded-full uppercase">
+                      Recommandé
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 font-body text-xs text-on-surface-variant">
+                  ~${m.price.toFixed(2)} / clip
+                </p>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      {/* ─── CTA ─── */}
+      <button
+        onClick={handleLaunch}
+        className="w-full bg-primary hover:bg-primary/90 text-on-primary font-body font-bold uppercase tracking-wider text-sm py-4 rounded-xl transition-colors shadow-ambient"
+      >
+        Lancer le clonage
+      </button>
+      <p className="mt-3 text-center text-xs text-on-surface-variant/50 font-body">
+        Temps de traitement estimé : 4 minutes
       </p>
     </div>
   )

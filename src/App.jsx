@@ -8,6 +8,8 @@ import Publication from './pages/Publication'
 import Settings from './pages/Settings'
 import Hub from './pages/Hub'
 import Analysis from './pages/Analysis'
+import CloneProgress from './pages/CloneProgress'
+import CloneResult from './pages/CloneResult'
 
 function App() {
   return (
@@ -22,6 +24,8 @@ function App() {
           <Route path="/videos" element={<Videos />} />
           <Route path="/analysis" element={<Analysis />} />
           <Route path="/clone" element={<Clone />} />
+          <Route path="/clone/progress" element={<CloneProgress />} />
+          <Route path="/clone/result" element={<CloneResult />} />
           <Route path="/publication" element={<Publication />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/hub" element={<Hub />} />
