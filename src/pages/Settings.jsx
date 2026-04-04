@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { HelpCircle, RefreshCw, ExternalLink } from 'lucide-react'
+import { HelpCircle, RefreshCw, ExternalLink, RotateCcw } from 'lucide-react'
+import { clearSupabaseCredentials } from '../lib/supabase'
 
 const COUNTRIES = [
   { code: 'FR', label: 'France' },
@@ -160,6 +161,19 @@ export default function Settings() {
             >
               Accéder au Hub NANAKIA
               <ExternalLink size={16} strokeWidth={1.5} />
+            </button>
+
+            <button
+              onClick={() => {
+                if (window.confirm('Réinitialiser l\'application ? Les identifiants Supabase seront effacés et vous serez redirigé vers l\'onboarding.')) {
+                  clearSupabaseCredentials()
+                  navigate('/onboarding')
+                }
+              }}
+              className="mt-3 w-full py-2.5 rounded-lg font-body text-xs font-medium text-error/70 hover:text-error hover:bg-error/5 transition-colors flex items-center justify-center gap-2"
+            >
+              <RotateCcw size={14} strokeWidth={1.5} />
+              Réinitialiser l'application
             </button>
           </div>
         </div>

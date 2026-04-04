@@ -221,12 +221,13 @@ CREATE INDEX idx_help_content_section ON help_content(section_id);
 INSERT INTO help_content (section_id, title, description, vimeo_url, action_url, action_label, is_tip, tip_condition) VALUES
 ('onboarding_welcome', 'Bienvenue dans Importateur de Buzz', 'Découvrez comment installer et configurer votre application en moins de 60 minutes.', NULL, NULL, NULL, false, NULL),
 ('onboarding_supabase', 'Connexion à Supabase', 'Créez votre compte Supabase gratuit et récupérez votre URL de projet et votre clé anon. Rendez-vous sur supabase.com, créez un nouveau projet, puis copiez l''URL et la clé anon depuis les paramètres API.', 'https://vimeo.com/1180055332/765afad629', 'https://supabase.com/', 'Créer un compte Supabase', false, NULL),
-('onboarding_apify', 'Clé API Apify', 'Créez votre compte Apify et récupérez votre token API pour le scraping TikTok.', NULL, 'https://apify.com/', 'Créer un compte Apify', false, NULL),
-('onboarding_gemini', 'Clé API Gemini', 'Accédez à Google AI Studio pour obtenir votre clé API Gemini (gratuit, 500 req/jour).', NULL, 'https://aistudio.google.com/', 'Ouvrir Google AI Studio', false, NULL),
-('onboarding_cloudinary', 'Configuration Cloudinary', 'Créez votre compte Cloudinary pour le stockage média et l''extraction de frames.', NULL, 'https://cloudinary.com/', 'Créer un compte Cloudinary', false, NULL),
-('onboarding_kie', 'Configuration KIE.ai', 'Créez votre compte KIE.ai pour la génération vidéo IA (Seedance, Kling, Grok).', NULL, 'https://kie.ai/', 'Créer un compte KIE.ai', false, NULL),
-('onboarding_fal', 'Configuration Fal.ai', 'Créez votre compte Fal.ai pour l''assemblage et le montage vidéo final.', NULL, 'https://fal.ai/', 'Créer un compte Fal.ai', false, NULL),
-('onboarding_uploadpost', 'Configuration UploadPost', 'Créez votre compte UploadPost pour la publication automatique sur TikTok.', NULL, 'https://uploadpost.io/', 'Créer un compte UploadPost', false, NULL),
+('onboarding_apify', 'Clé API Apify', 'Créez votre compte Apify et récupérez votre token API pour le scraping TikTok.', NULL, 'https://www.apify.com?fpr=m6ekuk', 'Créer un compte Apify', false, NULL),
+('onboarding_gemini', 'Clé API Gemini', 'Accédez à Google AI Studio pour obtenir votre clé API Gemini (gratuit, 500 req/jour).', NULL, 'https://aistudio.google.com/apikey', 'Obtenir une clé Gemini', false, NULL),
+('onboarding_cloudinary', 'Configuration Cloudinary', 'Créez votre compte Cloudinary pour le stockage média et l''extraction de frames.', NULL, 'https://cloudinary.com/users/register_free', 'Créer un compte Cloudinary', false, NULL),
+('onboarding_kie', 'Configuration KIE.ai', 'Créez votre compte KIE.ai pour la génération vidéo IA (Seedance, Kling, Grok).', NULL, 'https://kie.ai/?ref=01a6e7a9b1f6b02439d36fd87083904c', 'Obtenir une clé KIE.ai', false, NULL),
+('onboarding_fal', 'Configuration Fal.ai', 'Créez votre compte Fal.ai pour l''assemblage et le montage vidéo final.', NULL, 'https://fal.ai/dashboard/keys', 'Obtenir une clé Fal.ai', false, NULL),
+('onboarding_uploadpost', 'Configuration UploadPost', 'Créez votre compte UploadPost pour la publication automatique sur TikTok.', NULL, 'https://www.upload-post.com/?linkId=lp_144414&sourceId=nanakia&tenantId=upload-post-app', 'Créer un compte UploadPost', false, NULL),
+('onboarding_openrouter', 'Configuration OpenRouter', 'Créez votre compte OpenRouter pour accéder à Claude, GPT et d''autres modèles IA avancés (optionnel).', NULL, 'https://openrouter.ai/', 'Créer un compte OpenRouter', false, NULL),
 ('radar_overview', 'Comment fonctionne le Radar', 'Le Radar détecte les tendances TikTok par hashtags, mots-clés ou URL. Il utilise Apify pour scraper les données et calcule un Trend Score basé sur le rang, le momentum, la fraîcheur, le volume et la qualité des vidéos.', NULL, NULL, NULL, false, NULL),
 ('radar_hashtags', 'Radar Hashtags', 'Détectez les hashtags trending par pays. Le Trend Score combine le rang, le momentum, le volume et l''accélération.', NULL, NULL, NULL, false, NULL),
 ('radar_search', 'Recherche par mots-clés', 'Recherchez des vidéos par mot-clé avec tri par pertinence, likes ou date.', NULL, NULL, NULL, false, NULL),
@@ -277,23 +278,30 @@ CREATE TRIGGER tr_selected_videos_updated BEFORE UPDATE ON selected_videos
 -- FIN DU SCRIPT — 8 tables, 12 index, 27 help_content, 1 app_settings
 `;
 
-// Script de migration pour bases existantes (ajoute les nouvelles colonnes)
+// Script de migration pour bases existantes (ajoute les nouvelles colonnes + URLs affiliation)
 export const SQL_MIGRATION_HELP_COLUMNS = `
 ALTER TABLE help_content ADD COLUMN IF NOT EXISTS action_url TEXT DEFAULT NULL;
 ALTER TABLE help_content ADD COLUMN IF NOT EXISTS action_label TEXT DEFAULT NULL;
 
 UPDATE help_content SET
-  description = 'Créez votre compte Supabase gratuit et récupérez votre URL de projet et votre clé anon. Rendez-vous sur supabase.com, créez un nouveau projet, puis copiez l''URL et la clé anon depuis les paramètres API.',
   vimeo_url = 'https://vimeo.com/1180055332/765afad629',
   action_url = 'https://supabase.com/',
   action_label = 'Créer un compte Supabase'
 WHERE section_id = 'onboarding_supabase';
 
-INSERT INTO help_content (section_id, title, description, is_tip) VALUES
-  ('radar_overview', 'Comment fonctionne le Radar', 'Le Radar détecte les tendances TikTok par hashtags, mots-clés ou URL.', false),
-  ('videos_overview', 'Liste des vidéos', 'Les vidéos sont triées par Priority Score (100 pts).', false),
-  ('clone_overview', 'Comment fonctionne le clonage', 'Le clonage analyse la vidéo source avec Gemini, extrait les frames, génère des clips IA.', false),
-  ('publication_overview', 'Publier sur TikTok', 'Publiez votre vidéo clonée sur TikTok via UploadPost.', false)
+UPDATE help_content SET action_url = 'https://www.apify.com?fpr=m6ekuk', action_label = 'Créer un compte Apify' WHERE section_id = 'onboarding_apify';
+UPDATE help_content SET action_url = 'https://aistudio.google.com/apikey', action_label = 'Obtenir une clé Gemini' WHERE section_id = 'onboarding_gemini';
+UPDATE help_content SET action_url = 'https://cloudinary.com/users/register_free', action_label = 'Créer un compte Cloudinary' WHERE section_id = 'onboarding_cloudinary';
+UPDATE help_content SET action_url = 'https://kie.ai/?ref=01a6e7a9b1f6b02439d36fd87083904c', action_label = 'Obtenir une clé KIE.ai' WHERE section_id = 'onboarding_kie';
+UPDATE help_content SET action_url = 'https://fal.ai/dashboard/keys', action_label = 'Obtenir une clé Fal.ai' WHERE section_id = 'onboarding_fal';
+UPDATE help_content SET action_url = 'https://www.upload-post.com/?linkId=lp_144414&sourceId=nanakia&tenantId=upload-post-app', action_label = 'Créer un compte UploadPost' WHERE section_id = 'onboarding_uploadpost';
+
+INSERT INTO help_content (section_id, title, description, action_url, action_label, is_tip) VALUES
+  ('onboarding_openrouter', 'Configuration OpenRouter', 'Créez votre compte OpenRouter pour accéder à Claude, GPT et d''autres modèles IA avancés (optionnel).', 'https://openrouter.ai/', 'Créer un compte OpenRouter', false),
+  ('radar_overview', 'Comment fonctionne le Radar', 'Le Radar détecte les tendances TikTok par hashtags, mots-clés ou URL.', NULL, NULL, false),
+  ('videos_overview', 'Liste des vidéos', 'Les vidéos sont triées par Priority Score (100 pts).', NULL, NULL, false),
+  ('clone_overview', 'Comment fonctionne le clonage', 'Le clonage analyse la vidéo source avec Gemini, extrait les frames, génère des clips IA.', NULL, NULL, false),
+  ('publication_overview', 'Publier sur TikTok', 'Publiez votre vidéo clonée sur TikTok via UploadPost.', NULL, NULL, false)
 ON CONFLICT (section_id) DO NOTHING;
 `;
 

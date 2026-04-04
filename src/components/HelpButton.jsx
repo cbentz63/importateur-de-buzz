@@ -103,7 +103,7 @@ export default function HelpButton({
 
           {/* Content */}
           <div
-            className="relative bg-surface/95 backdrop-blur-xl rounded-2xl p-8 shadow-ambient-hover max-w-lg w-full max-h-[90vh] overflow-y-auto"
+            className="relative bg-surface/95 backdrop-blur-xl rounded-2xl p-8 shadow-ambient-hover w-full max-w-[800px] max-h-[90vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Close */}
