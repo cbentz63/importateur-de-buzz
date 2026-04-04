@@ -1,25 +1,33 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom'
-
-// Claude Code : commence par le Slice 1 — Fondations
-// Voir docs/IDB_MEGA_PROMPT_CLAUDE_CODE.md pour le brief complet
-// Voir CLAUDE.md pour le résumé du contexte
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import Layout from './components/Layout'
+import Onboarding from './pages/Onboarding'
+import Radar from './pages/Radar'
+import Videos from './pages/Videos'
+import Clone from './pages/Clone'
+import Publication from './pages/Publication'
+import Settings from './pages/Settings'
+import Hub from './pages/Hub'
 
 function App() {
   return (
     <BrowserRouter>
-      <div className="min-h-screen bg-surface-container-low">
-        {/* TODO: Slice 1 — Onboarding + Layout + Settings */}
-        <div className="flex items-center justify-center min-h-screen">
-          <div className="bg-surface-container-lowest rounded-xl p-12 shadow-ambient max-w-2xl">
-            <h1 className="font-headline font-black text-4xl text-on-surface tracking-tighter">
-              Importateur de Buzz
-            </h1>
-            <p className="mt-4 font-body text-on-surface-variant">
-              Projet prêt. Lance Claude Code pour commencer le Slice 1.
-            </p>
-          </div>
-        </div>
-      </div>
+      <Routes>
+        {/* Onboarding — plein écran, pas de sidebar */}
+        <Route path="/onboarding" element={<Onboarding />} />
+
+        {/* App — avec sidebar */}
+        <Route element={<Layout />}>
+          <Route path="/radar" element={<Radar />} />
+          <Route path="/videos" element={<Videos />} />
+          <Route path="/clone" element={<Clone />} />
+          <Route path="/publication" element={<Publication />} />
+          <Route path="/settings" element={<Settings />} />
+          <Route path="/hub" element={<Hub />} />
+        </Route>
+
+        {/* Redirection par défaut */}
+        <Route path="*" element={<Navigate to="/onboarding" replace />} />
+      </Routes>
     </BrowserRouter>
   )
 }
