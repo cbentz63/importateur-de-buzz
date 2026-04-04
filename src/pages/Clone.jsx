@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Copy, Sparkles, ShoppingBag, Check, Eye } from 'lucide-react'
+import { Copy, Sparkles, ShoppingBag, Check, Eye, Star } from 'lucide-react'
 import HelpButton from '../components/HelpButton'
 import ScoreCircle from '../components/ScoreCircle'
 
@@ -29,9 +29,11 @@ const CLONE_MODES = [
 ]
 
 const AI_MODELS = [
-  { id: 'seedance', name: 'Seedance 1.5 Pro', price: 0.10, recommended: true },
-  { id: 'kling', name: 'Kling 3.0', price: 0.60, recommended: false },
-  { id: 'grok', name: 'Grok Imagine', price: 0.10, recommended: false },
+  { id: 'seedance_1_5_pro', name: 'Seedance 1.5 Pro', price: 0.10, badge: 'Recommandé', badgeColor: 'bg-green-100 text-green-700', subtitle: 'Bon rapport qualité/prix' },
+  { id: 'kling_3_0', name: 'Kling 3.0', price: 0.60, badge: null, badgeColor: '', subtitle: 'Consistency élevée' },
+  { id: 'grok_imagine', name: 'Grok Imagine', price: 0.10, badge: null, badgeColor: '', subtitle: '7 images ref max' },
+  { id: 'seedance_2_0_fast', name: 'Seedance 2.0 Fast', price: 0.83, badge: 'Haute qualité', badgeColor: 'bg-tertiary/10 text-tertiary', subtitle: 'Multimodal, humains réalistes' },
+  { id: 'seedance_2_0', name: 'Seedance 2.0', price: 1.03, badge: 'Ultra qualité', badgeColor: 'bg-primary/10 text-primary', badgeIcon: true, subtitle: 'Le meilleur, sans concession' },
 ]
 
 const LANGUAGES = [
@@ -47,7 +49,7 @@ export default function Clone() {
   const navigate = useNavigate()
   const [mode, setMode] = useState('intelligent')
   const [keepAudio, setKeepAudio] = useState(true)
-  const [model, setModel] = useState('seedance')
+  const [model, setModel] = useState('seedance_1_5_pro')
   const [language, setLanguage] = useState('fr')
   const [creative, setCreative] = useState('')
   const [brandPhoto, setBrandPhoto] = useState('')
@@ -284,16 +286,20 @@ export default function Clone() {
                     : 'bg-surface-container-lowest shadow-ambient hover:shadow-ambient-hover'
                 }`}
               >
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-body font-semibold text-sm text-on-surface">{m.name}</span>
-                  {m.recommended && (
-                    <span className="bg-primary/15 text-primary text-[9px] font-body font-bold px-2 py-0.5 rounded-full uppercase">
-                      Recommandé
+                  {m.badge && (
+                    <span className={`${m.badgeColor} text-[9px] font-body font-bold px-2 py-0.5 rounded-full uppercase flex items-center gap-1`}>
+                      {m.badgeIcon && <Star size={10} strokeWidth={2} />}
+                      {m.badge}
                     </span>
                   )}
                 </div>
                 <p className="mt-1 font-body text-xs text-on-surface-variant">
                   ~${m.price.toFixed(2)} / clip
+                </p>
+                <p className="mt-0.5 font-body text-[11px] text-on-surface-variant/50">
+                  {m.subtitle}
                 </p>
               </button>
             )
