@@ -80,6 +80,104 @@ export async function testSupabaseConnection(url, anonKey) {
 }
 
 /**
+ * Exécute le script SQL d'installation via la clé service_role.
+ * Essaie plusieurs endpoints Supabase pour trouver celui qui fonctionne.
+ * La clé secret n'est JAMAIS stockée.
+ * Retourne { ok, error }
+ */
+export async function executeInstallSQL(url, secretKey, sqlScript) {
+  const baseUrl = url.replace(/\/+$/, '')
+  const headers = {
+    'apikey': secretKey,
+    'Authorization': `Bearer ${secretKey}`,
+    'Content-Type': 'application/json',
+  }
+
+  // Approche 1 : endpoint /pg/query (disponible sur Supabase récent)
+  try {
+    const res = await fetch(`${baseUrl}/pg/query`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ query: sqlScript }),
+    })
+    if (res.ok) return { ok: true, error: null }
+    // Si 404, l'endpoint n'existe pas — on continue
+    if (res.status !== 404) {
+      const body = await res.json().catch(() => ({}))
+      const msg = body?.message || body?.error || `Erreur ${res.status}`
+      // Si erreur SQL (type already exists, table already exists) c'est OK
+      if (msg.includes('already exists')) return { ok: true, error: null }
+      return { ok: false, error: msg }
+    }
+  } catch {
+    // Endpoint non disponible, on continue
+  }
+
+  // Approche 2 : endpoint /sql (certaines configurations)
+  try {
+    const res = await fetch(`${baseUrl}/sql`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ query: sqlScript }),
+    })
+    if (res.ok) return { ok: true, error: null }
+    if (res.status !== 404) {
+      const body = await res.json().catch(() => ({}))
+      const msg = body?.message || body?.error || `Erreur ${res.status}`
+      if (msg.includes('already exists')) return { ok: true, error: null }
+      return { ok: false, error: msg }
+    }
+  } catch {
+    // Endpoint non disponible, on continue
+  }
+
+  // Approche 3 : découper le SQL et exécuter statement par statement
+  // via une fonction bootstrap créée à la volée
+  try {
+    // D'abord créer une fonction RPC temporaire pour exécuter du SQL
+    const bootstrapSQL = `
+      CREATE OR REPLACE FUNCTION _idb_exec_sql(sql_text text) RETURNS void AS $$
+      BEGIN EXECUTE sql_text; END;
+      $$ LANGUAGE plpgsql SECURITY DEFINER;
+    `
+    // Tenter de créer la fonction via /pg/query ou /sql
+    for (const endpoint of ['/pg/query', '/sql']) {
+      try {
+        const r = await fetch(`${baseUrl}${endpoint}`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ query: bootstrapSQL }),
+        })
+        if (r.ok) {
+          // Fonction créée — maintenant exécuter le script via RPC
+          const adminClient = createClient(baseUrl, secretKey)
+          const { error } = await adminClient.rpc('_idb_exec_sql', { sql_text: sqlScript })
+          // Nettoyage : supprimer la fonction bootstrap
+          await fetch(`${baseUrl}${endpoint}`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ query: 'DROP FUNCTION IF EXISTS _idb_exec_sql(text);' }),
+          }).catch(() => {})
+
+          if (!error) return { ok: true, error: null }
+          if (error.message?.includes('already exists')) return { ok: true, error: null }
+          return { ok: false, error: error.message }
+        }
+      } catch {
+        continue
+      }
+    }
+  } catch {
+    // Toutes les approches ont échoué
+  }
+
+  return {
+    ok: false,
+    error: 'Impossible d\'exécuter le SQL automatiquement. Votre instance Supabase ne supporte pas l\'exécution SQL distante. Utilisez le bouton "Copier le script SQL" ci-dessous.'
+  }
+}
+
+/**
  * Efface les identifiants Supabase.
  */
 export function clearSupabaseCredentials() {

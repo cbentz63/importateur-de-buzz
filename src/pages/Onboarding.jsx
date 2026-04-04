@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Clock, ArrowLeft, CheckCircle2, XCircle, Loader2, Copy, Check, AlertTriangle } from 'lucide-react'
-import { testSupabaseConnection, initSupabase } from '../lib/supabase'
+import { Clock, ArrowLeft, CheckCircle2, XCircle, Loader2, Copy, Check, AlertTriangle, Eye, EyeOff } from 'lucide-react'
+import { testSupabaseConnection, initSupabase, executeInstallSQL } from '../lib/supabase'
 import HelpButton from '../components/HelpButton'
 import { SQL_INSTALL_SCRIPT } from '../lib/sqlScript'
 
@@ -69,13 +69,17 @@ function StepWelcome({ onNext }) {
 function StepSupabase({ onNext, onBack }) {
   const [url, setUrl] = useState(localStorage.getItem('supabase_url') || '')
   const [anonKey, setAnonKey] = useState(localStorage.getItem('supabase_anon_key') || '')
-  const [status, setStatus] = useState('idle') // idle, connecting, connected, need_tables, error
+  const [secretKey, setSecretKey] = useState('')
+  const [showSecret, setShowSecret] = useState(false)
+  const [status, setStatus] = useState('idle') // idle, connecting, installing, connected, need_tables, error
+  const [statusMsg, setStatusMsg] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
   const [sqlCopied, setSqlCopied] = useState(false)
 
   const handleConnect = async () => {
     if (!url || !anonKey) return
     setStatus('connecting')
+    setStatusMsg('Test de connexion...')
     setErrorMsg('')
 
     const result = await testSupabaseConnection(url.trim(), anonKey.trim())
@@ -86,12 +90,37 @@ function StepSupabase({ onNext, onBack }) {
       return
     }
 
-    // Connexion OK — sauvegarder dans localStorage
+    // Connexion OK — sauvegarder dans localStorage (uniquement anon key)
     initSupabase(url.trim(), anonKey.trim())
 
     if (result.tablesExist) {
       setStatus('connected')
+      setStatusMsg('Connecté — tables trouvées')
+      return
+    }
+
+    // Tables absentes — tenter l'installation auto si clé secret fournie
+    if (secretKey.trim()) {
+      setStatus('installing')
+      setStatusMsg('Création des tables en cours...')
+
+      const installResult = await executeInstallSQL(url.trim(), secretKey.trim(), SQL_INSTALL_SCRIPT)
+
+      if (installResult.ok) {
+        // Vérifier que les tables sont bien là
+        const recheck = await testSupabaseConnection(url.trim(), anonKey.trim())
+        if (recheck.ok && recheck.tablesExist) {
+          setStatus('connected')
+          setStatusMsg('Connecté — 8 tables créées automatiquement')
+          return
+        }
+      }
+
+      // Installation auto échouée — fallback vers copie manuelle
+      setStatus('need_tables')
+      setErrorMsg(installResult.error || 'Installation automatique échouée. Utilisez le script SQL ci-dessous.')
     } else {
+      // Pas de clé secret → directement proposer la copie manuelle
       setStatus('need_tables')
     }
   }
@@ -102,15 +131,17 @@ function StepSupabase({ onNext, onBack }) {
       setSqlCopied(true)
       setTimeout(() => setSqlCopied(false), 3000)
     } catch {
-      // Fallback : sélection textarea
+      // Fallback
     }
   }
 
   const handleRetryAfterSQL = async () => {
     setStatus('connecting')
+    setStatusMsg('Vérification des tables...')
     const result = await testSupabaseConnection(url.trim(), anonKey.trim())
     if (result.ok && result.tablesExist) {
       setStatus('connected')
+      setStatusMsg('Connecté — tables trouvées')
     } else if (result.ok) {
       setStatus('need_tables')
       setErrorMsg('Tables toujours non détectées. Avez-vous exécuté le script SQL ?')
@@ -119,6 +150,8 @@ function StepSupabase({ onNext, onBack }) {
       setErrorMsg(result.error)
     }
   }
+
+  const inputClass = "w-full px-4 py-3 rounded-lg bg-primary-fixed/20 font-body text-sm text-on-surface placeholder:text-on-surface-variant/50 outline-none focus:ring-2 focus:ring-primary/40 transition-all"
 
   return (
     <div className="flex flex-col items-center justify-center min-h-screen bg-background p-8">
@@ -163,7 +196,7 @@ function StepSupabase({ onNext, onBack }) {
               value={url}
               onChange={(e) => { setUrl(e.target.value); setStatus('idle') }}
               placeholder="https://xxxx.supabase.co"
-              className="w-full px-4 py-3 rounded-lg bg-primary-fixed/20 font-body text-sm text-on-surface placeholder:text-on-surface-variant/50 outline-none focus:ring-2 focus:ring-primary/40 transition-all"
+              className={inputClass}
             />
           </div>
           <div>
@@ -174,9 +207,34 @@ function StepSupabase({ onNext, onBack }) {
               type="text"
               value={anonKey}
               onChange={(e) => { setAnonKey(e.target.value); setStatus('idle') }}
-              placeholder="eyJhbGciOiJI..."
-              className="w-full px-4 py-3 rounded-lg bg-primary-fixed/20 font-body text-sm text-on-surface placeholder:text-on-surface-variant/50 outline-none focus:ring-2 focus:ring-primary/40 transition-all"
+              placeholder="sb_publishable_xxx... ou eyJhbG..."
+              className={inputClass}
             />
+          </div>
+          <div>
+            <label className="block text-sm font-body font-medium text-on-surface mb-1.5">
+              Clé secret (installation uniquement)
+              <span className="ml-1 text-xs text-on-surface-variant/50 font-normal">— optionnelle</span>
+            </label>
+            <div className="relative">
+              <input
+                type={showSecret ? 'text' : 'password'}
+                value={secretKey}
+                onChange={(e) => { setSecretKey(e.target.value); setStatus('idle') }}
+                placeholder="sb_secret_xxx..."
+                className={`${inputClass} pr-12`}
+              />
+              <button
+                type="button"
+                onClick={() => setShowSecret(!showSecret)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-variant/40 hover:text-on-surface-variant transition-colors"
+              >
+                {showSecret ? <EyeOff size={18} strokeWidth={1.5} /> : <Eye size={18} strokeWidth={1.5} />}
+              </button>
+            </div>
+            <p className="mt-1.5 text-[11px] text-on-surface-variant/50 font-body leading-relaxed">
+              Si fournie, les tables seront créées automatiquement. Sinon vous devrez exécuter le script SQL manuellement. Cette clé est utilisée une seule fois puis supprimée — elle n'est jamais stockée.
+            </p>
           </div>
         </div>
 
@@ -186,16 +244,16 @@ function StepSupabase({ onNext, onBack }) {
             {status === 'idle' && (
               <span className="text-on-surface-variant/60">En attente de connexion...</span>
             )}
-            {status === 'connecting' && (
+            {(status === 'connecting' || status === 'installing') && (
               <>
                 <Loader2 size={16} className="animate-spin text-primary" />
-                <span className="text-on-surface-variant">Test de connexion en cours...</span>
+                <span className="text-on-surface-variant">{statusMsg}</span>
               </>
             )}
             {status === 'connected' && (
               <>
                 <CheckCircle2 size={16} className="text-green-600" />
-                <span className="text-green-600 font-medium">Connecté — tables trouvées</span>
+                <span className="text-green-600 font-medium">{statusMsg}</span>
               </>
             )}
             {status === 'need_tables' && (
@@ -212,11 +270,14 @@ function StepSupabase({ onNext, onBack }) {
             )}
           </div>
 
-          {/* Bloc instructions SQL */}
+          {/* Bloc fallback instructions SQL */}
           {status === 'need_tables' && (
             <div className="bg-orange-50 rounded-lg p-4 space-y-3">
+              {errorMsg && (
+                <p className="text-xs text-orange-700 font-body font-medium">{errorMsg}</p>
+              )}
               <p className="text-xs text-orange-800 font-body leading-relaxed">
-                Les tables ne sont pas encore créées. Allez dans le <strong>SQL Editor</strong> de votre projet Supabase et exécutez le script d'installation :
+                Allez dans le <strong>SQL Editor</strong> de votre projet Supabase et exécutez le script d'installation :
               </p>
               <button
                 onClick={handleCopySQL}
@@ -244,9 +305,6 @@ function StepSupabase({ onNext, onBack }) {
               >
                 J'ai exécuté le script → Revérifier
               </button>
-              {errorMsg && status === 'need_tables' && (
-                <p className="text-xs text-orange-600 font-body">{errorMsg}</p>
-              )}
             </div>
           )}
         </div>
@@ -254,12 +312,12 @@ function StepSupabase({ onNext, onBack }) {
         {/* CTA */}
         <button
           onClick={status === 'connected' ? onNext : handleConnect}
-          disabled={!url || !anonKey || status === 'connecting'}
+          disabled={!url || !anonKey || status === 'connecting' || status === 'installing'}
           className="mt-6 w-full bg-secondary hover:bg-secondary/90 disabled:opacity-40 disabled:cursor-not-allowed text-on-secondary font-body font-semibold uppercase tracking-wider text-sm px-6 py-3.5 rounded-lg transition-colors"
         >
-          {status === 'connected' ? 'Continuer' : status === 'connecting' ? 'Connexion...' : 'Connecter et installer'}
+          {status === 'connected' ? 'Continuer' : (status === 'connecting' || status === 'installing') ? 'Installation...' : 'Connecter et installer'}
         </button>
-        {status !== 'need_tables' && (
+        {status !== 'need_tables' && status !== 'connected' && (
           <p className="mt-2 text-center text-xs text-on-surface-variant/60 font-body">
             Le script créera automatiquement les 8 tables nécessaires
           </p>
