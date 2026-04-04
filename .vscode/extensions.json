@@ -1,0 +1,12 @@
+{
+  "recommendations": [
+    "anthropic.claude-code",
+    "bradlc.vscode-tailwindcss",
+    "esbenp.prettier-vscode",
+    "dbaeumer.vscode-eslint",
+    "dsznajder.es7-react-js-snippets",
+    "christian-kohler.path-intellisense",
+    "lucide-icons.lucide",
+    "formulahendry.auto-rename-tag"
+  ]
+}

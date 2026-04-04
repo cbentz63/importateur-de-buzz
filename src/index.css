@@ -1,0 +1,19 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  background-color: #F5F5F3;
+  font-family: 'Inter', sans-serif;
+  color: #1a1a1a;
+}
+
+/* Ambient shadow utility */
+.ambient-shadow {
+  box-shadow: 4px 12px 32px rgba(17, 28, 45, 0.06);
+}
+
+/* Primary gradient for CTAs */
+.primary-gradient {
+  background: linear-gradient(135deg, #a53700, #cc490b);
+}
