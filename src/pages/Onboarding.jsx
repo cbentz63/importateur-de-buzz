@@ -1,18 +1,25 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Clock, ArrowLeft, CheckCircle2, XCircle, Loader2, Copy, Check, AlertTriangle, ExternalLink, Eye, EyeOff, HelpCircle } from 'lucide-react'
+import { Clock, ArrowLeft, CheckCircle2, XCircle, Loader2, Copy, Check, AlertTriangle, ExternalLink, Eye, EyeOff, HelpCircle, Bug, Sparkles, Cloud, Video, Clapperboard, Upload, Brain } from 'lucide-react'
 import { testSupabaseConnection, initSupabase } from '../lib/supabase'
 import HelpButton from '../components/HelpButton'
 import { SQL_INSTALL_SCRIPT } from '../lib/sqlScript'
 
 const API_SERVICES = [
-  { id: 'apify', name: 'Apify', description: 'Scraping TikTok', required: true, lsKey: 'apify_token', placeholder: 'apify_api_...', sectionId: 'onboarding_apify', testable: true },
-  { id: 'gemini', name: 'Gemini', description: 'Analyse vidéo IA', required: true, lsKey: 'gemini_key', placeholder: 'AIza...', sectionId: 'onboarding_gemini', testable: true },
-  { id: 'cloudinary', name: 'Cloudinary', description: 'Stockage média', required: true, lsKey: 'cloudinary_url', placeholder: 'cloudinary://...', sectionId: 'onboarding_cloudinary', testable: false },
-  { id: 'kie', name: 'KIE.ai', description: 'Génération vidéo', required: true, lsKey: 'kie_key', placeholder: 'kie_...', sectionId: 'onboarding_kie', testable: true },
-  { id: 'fal', name: 'Fal.ai', description: 'Montage vidéo', required: true, lsKey: 'fal_key', placeholder: 'fal_...', sectionId: 'onboarding_fal', testable: false },
-  { id: 'uploadpost', name: 'UploadPost', description: 'Publication TikTok', required: true, lsKey: 'uploadpost_key', placeholder: 'up_...', sectionId: 'onboarding_uploadpost', testable: false },
-  { id: 'openrouter', name: 'OpenRouter', description: 'IA avancée', required: false, lsKey: 'openrouter_key', placeholder: 'sk-or-...', sectionId: 'onboarding_openrouter', testable: true },
+  { id: 'apify', name: 'Apify', description: 'Scraping TikTok', icon: Bug, lsKey: 'apify_token', placeholder: 'apify_api_...', sectionId: 'onboarding_apify', testable: true, group: 'detect' },
+  { id: 'gemini', name: 'Gemini', description: 'Analyse vidéo IA', icon: Sparkles, lsKey: 'gemini_key', placeholder: 'AIza...', sectionId: 'onboarding_gemini', testable: true, group: 'detect' },
+  { id: 'kie', name: 'KIE.ai', description: 'Génération vidéo IA', icon: Video, lsKey: 'kie_key', placeholder: 'kie_...', sectionId: 'onboarding_kie', testable: true, group: 'clone' },
+  { id: 'cloudinary', name: 'Cloudinary', description: 'Stockage médias', icon: Cloud, lsKey: 'cloudinary_cloud_name', placeholder: 'votre-cloud-name', sectionId: 'onboarding_cloudinary', testable: false, group: 'clone', multiField: true },
+  { id: 'fal', name: 'Fal.ai', description: 'Montage vidéo', icon: Clapperboard, lsKey: 'fal_key', placeholder: 'fal_...', sectionId: 'onboarding_fal', testable: false, group: 'clone' },
+  { id: 'uploadpost', name: 'UploadPost', description: 'Publication TikTok', icon: Upload, lsKey: 'uploadpost_key', placeholder: 'up_...', sectionId: 'onboarding_uploadpost', testable: false, group: 'publish' },
+  { id: 'openrouter', name: 'OpenRouter', description: 'IA avancée', icon: Brain, lsKey: 'openrouter_key', placeholder: 'sk-or-...', sectionId: 'onboarding_openrouter', testable: true, group: 'optional' },
+]
+
+const SERVICE_GROUPS = [
+  { id: 'detect', emoji: '🔍', label: 'DÉTECTER LES TENDANCES', badge: 'Requis pour commencer', badgeColor: 'bg-primary/10 text-primary' },
+  { id: 'clone', emoji: '🎬', label: 'CLONER LES VIDÉOS', badge: 'Requis pour le clonage', badgeColor: 'bg-tertiary/10 text-tertiary' },
+  { id: 'publish', emoji: '📱', label: 'PUBLIER', badge: 'Requis pour la publication', badgeColor: 'bg-green-100 text-green-700' },
+  { id: 'optional', emoji: '⚡', label: 'OPTIONNEL', badge: 'Optionnel', badgeColor: 'bg-surface-container-high text-on-surface-variant/60' },
 ]
 
 // Fonctions de test pour chaque service
@@ -368,29 +375,52 @@ function StepSupabase({ onNext, onBack }) {
 
 // ─── Écran 3 : Clés API ───
 function StepApiKeys({ onNext, onBack }) {
-  // Charger les clés existantes depuis localStorage
   const [keys, setKeys] = useState(() => {
     const loaded = {}
     API_SERVICES.forEach(s => {
       const v = localStorage.getItem(s.lsKey)
       if (v) loaded[s.id] = v
     })
+    // Cloudinary multi-champs
+    if (localStorage.getItem('cloudinary_cloud_name')) loaded.cloudinary = 'configured'
     return loaded
   })
   const [statuses, setStatuses] = useState(() => {
     const init = {}
     API_SERVICES.forEach(s => {
-      init[s.id] = localStorage.getItem(s.lsKey) ? 'saved' : 'idle'
+      if (s.id === 'cloudinary') {
+        init[s.id] = localStorage.getItem('cloudinary_cloud_name') ? 'saved' : 'idle'
+      } else {
+        init[s.id] = localStorage.getItem(s.lsKey) ? 'saved' : 'idle'
+      }
     })
     return init
   })
   const [editing, setEditing] = useState(null)
   const [tempValue, setTempValue] = useState('')
   const [showPassword, setShowPassword] = useState({})
+  // Cloudinary multi-champs
+  const [cloudName, setCloudName] = useState(localStorage.getItem('cloudinary_cloud_name') || '')
+  const [cloudKey, setCloudKey] = useState(localStorage.getItem('cloudinary_api_key') || '')
+  const [cloudSecret, setCloudSecret] = useState(localStorage.getItem('cloudinary_api_secret') || '')
 
-  const connectedCount = Object.values(keys).filter(Boolean).length
+  const apifyOk = statuses.apify === 'connected' || statuses.apify === 'saved'
+  const geminiOk = statuses.gemini === 'connected' || statuses.gemini === 'saved'
+  const canContinue = apifyOk && geminiOk
 
   const handleTest = async (service) => {
+    if (service.id === 'cloudinary') {
+      // Cloudinary : sauvegarder les 3 champs
+      if (!cloudName.trim()) return
+      localStorage.setItem('cloudinary_cloud_name', cloudName.trim())
+      localStorage.setItem('cloudinary_api_key', cloudKey.trim())
+      localStorage.setItem('cloudinary_api_secret', cloudSecret.trim())
+      setKeys(prev => ({ ...prev, cloudinary: 'configured' }))
+      setStatuses(prev => ({ ...prev, cloudinary: 'saved' }))
+      setEditing(null)
+      return
+    }
+
     const value = tempValue.trim()
     if (!value) return
 
@@ -408,7 +438,6 @@ function StepApiKeys({ onNext, onBack }) {
         setStatuses(prev => ({ ...prev, [service.id]: 'error' }))
       }
     } else {
-      // Non testable → sauvegarder directement
       localStorage.setItem(service.lsKey, value)
       setKeys(prev => ({ ...prev, [service.id]: value }))
       setStatuses(prev => ({ ...prev, [service.id]: 'saved' }))
@@ -425,13 +454,124 @@ function StepApiKeys({ onNext, onBack }) {
     return 'bg-outline-variant/40'
   }
 
-  const getStatusText = (id) => {
+  const getStatusLabel = (id) => {
     const s = statuses[id]
     if (s === 'connected') return 'Connecté'
     if (s === 'saved') return 'Sauvegardé'
     if (s === 'error') return 'Erreur'
     if (s === 'testing') return 'Test...'
-    return 'Non configuré'
+    return ''
+  }
+
+  const inputClass = "w-full px-3 py-2 pr-9 rounded-lg bg-surface-container-highest/50 text-xs font-body text-on-surface outline-none focus:ring-2 focus:ring-primary/40"
+
+  const renderServiceRow = (service) => {
+    const Icon = service.icon
+    const isEditing = editing === service.id
+    const hasKey = !!keys[service.id]
+
+    return (
+      <div key={service.id} className="py-2.5">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center">
+              <Icon size={16} strokeWidth={1.5} className="text-on-surface-variant" />
+            </div>
+            <div>
+              <span className="font-body font-medium text-sm text-on-surface">{service.name}</span>
+              <span className="text-xs text-on-surface-variant font-body ml-2">{service.description}</span>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className={`w-2 h-2 rounded-full ${getStatusDot(service.id)}`} />
+            {getStatusLabel(service.id) && (
+              <span className="text-[10px] font-body text-on-surface-variant/60">{getStatusLabel(service.id)}</span>
+            )}
+            <HelpButton sectionId={service.sectionId} title={service.name} description={service.description} />
+            {!isEditing && (
+              <button
+                onClick={() => { setEditing(service.id); setTempValue(keys[service.id] === 'configured' ? '' : (keys[service.id] || '')) }}
+                className="px-3 py-1.5 rounded-lg text-xs font-body font-medium text-on-surface-variant bg-surface-container hover:bg-surface-container-high transition-colors"
+              >
+                {hasKey ? 'Modifier' : 'Configurer'}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Champs de saisie */}
+        {isEditing && service.id === 'cloudinary' ? (
+          <div className="mt-2 ml-11 space-y-2">
+            <input
+              type="text"
+              value={cloudName}
+              onChange={(e) => setCloudName(e.target.value)}
+              placeholder="votre-cloud-name"
+              className={inputClass}
+              autoFocus
+            />
+            <input
+              type="text"
+              value={cloudKey}
+              onChange={(e) => setCloudKey(e.target.value)}
+              placeholder="123456789..."
+              className={inputClass}
+            />
+            <div className="relative">
+              <input
+                type={showPassword.cloudinary ? 'text' : 'password'}
+                value={cloudSecret}
+                onChange={(e) => setCloudSecret(e.target.value)}
+                placeholder="API Secret..."
+                className={inputClass}
+              />
+              <button type="button" onClick={() => setShowPassword(p => ({ ...p, cloudinary: !p.cloudinary }))}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-on-surface-variant/30 hover:text-on-surface-variant transition-colors">
+                {showPassword.cloudinary ? <EyeOff size={14} /> : <Eye size={14} />}
+              </button>
+            </div>
+            <div className="flex items-center gap-2">
+              <button onClick={() => handleTest(service)} disabled={!cloudName.trim()}
+                className="px-3 py-2 rounded-lg text-xs font-body font-medium bg-primary text-on-primary hover:bg-primary/90 disabled:opacity-40 transition-colors flex items-center gap-1">
+                <Check size={12} strokeWidth={2} /> Sauver
+              </button>
+              <button onClick={() => setEditing(null)} className="text-on-surface-variant/40 hover:text-on-surface-variant transition-colors">
+                <XCircle size={16} strokeWidth={1.5} />
+              </button>
+            </div>
+          </div>
+        ) : isEditing ? (
+          <div className="mt-2 ml-11 flex items-center gap-2">
+            <div className="relative flex-1">
+              <input
+                type={showPassword[service.id] ? 'text' : 'password'}
+                value={tempValue}
+                onChange={(e) => { setTempValue(e.target.value); setStatuses(prev => ({ ...prev, [service.id]: 'idle' })) }}
+                placeholder={service.placeholder}
+                className={inputClass}
+                autoFocus
+                onKeyDown={(e) => e.key === 'Enter' && handleTest(service)}
+              />
+              <button type="button" onClick={() => setShowPassword(p => ({ ...p, [service.id]: !p[service.id] }))}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-on-surface-variant/30 hover:text-on-surface-variant transition-colors">
+                {showPassword[service.id] ? <EyeOff size={14} /> : <Eye size={14} />}
+              </button>
+            </div>
+            <button onClick={() => handleTest(service)} disabled={!tempValue.trim() || statuses[service.id] === 'testing'}
+              className="px-3 py-2 rounded-lg text-xs font-body font-medium bg-primary text-on-primary hover:bg-primary/90 disabled:opacity-40 transition-colors flex items-center gap-1 whitespace-nowrap">
+              {statuses[service.id] === 'testing' ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} strokeWidth={2} />}
+              {service.testable ? 'Tester' : 'Sauver'}
+            </button>
+            <button onClick={() => { setEditing(null); setTempValue('') }} className="text-on-surface-variant/40 hover:text-on-surface-variant transition-colors">
+              <XCircle size={16} strokeWidth={1.5} />
+            </button>
+          </div>
+        ) : null}
+        {statuses[service.id] === 'error' && (
+          <p className="mt-1 ml-11 text-[10px] text-error font-body">Clé invalide. Vérifiez et réessayez.</p>
+        )}
+      </div>
+    )
   }
 
   return (
@@ -452,97 +592,26 @@ function StepApiKeys({ onNext, onBack }) {
           Configurez vos services
         </h1>
         <p className="mt-2 text-on-surface-variant font-body">
-          Ajoutez vos clés API au fur et à mesure. Seul <strong>Apify</strong> est requis pour commencer.
+          Configurez vos services par étape. <strong>Apify</strong> et <strong>Gemini</strong> sont requis pour démarrer.
         </p>
 
-        {/* Liste services */}
-        <div className="mt-6">
-          {API_SERVICES.map((service) => {
-            const isEditing = editing === service.id
-            const hasKey = !!keys[service.id]
+        {/* Services groupés */}
+        <div className="mt-6 space-y-5">
+          {SERVICE_GROUPS.map(group => {
+            const services = API_SERVICES.filter(s => s.group === group.id)
+            if (services.length === 0) return null
             return (
-              <div key={service.id} className="py-3">
-                {/* Ligne principale */}
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center">
-                      <span className="text-xs font-body font-semibold text-on-surface-variant">
-                        {service.name.charAt(0)}
-                      </span>
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-body font-medium text-sm text-on-surface">{service.name}</span>
-                        {!service.required && (
-                          <span className="text-xs text-on-surface-variant/60 font-body italic">(optionnel)</span>
-                        )}
-                      </div>
-                      <span className="text-xs text-on-surface-variant font-body">{service.description}</span>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <div className={`w-2 h-2 rounded-full ${getStatusDot(service.id)}`} />
-                    <span className="text-[10px] font-body text-on-surface-variant/60 w-16">{getStatusText(service.id)}</span>
-                    <HelpButton
-                      sectionId={service.sectionId}
-                      title={service.name}
-                      description={service.description}
-                    />
-                    {!isEditing && (
-                      <button
-                        onClick={() => { setEditing(service.id); setTempValue(keys[service.id] || '') }}
-                        className="px-3 py-1.5 rounded-lg text-xs font-body font-medium text-on-surface-variant bg-surface-container hover:bg-surface-container-high transition-colors"
-                      >
-                        {hasKey ? 'Modifier' : 'Configurer'}
-                      </button>
-                    )}
-                  </div>
+              <div key={group.id}>
+                <div className="flex items-center gap-2 mb-1">
+                  <span className="text-sm">{group.emoji}</span>
+                  <span className="text-[10px] font-body font-bold text-on-surface-variant uppercase tracking-widest">
+                    {group.label}
+                  </span>
+                  <span className={`${group.badgeColor} text-[9px] font-body font-bold px-2 py-0.5 rounded-full`}>
+                    {group.badge}
+                  </span>
                 </div>
-
-                {/* Champ de saisie (étendu) */}
-                {isEditing && (
-                  <div className="mt-2 ml-11 flex items-center gap-2">
-                    <div className="relative flex-1">
-                      <input
-                        type={showPassword[service.id] ? 'text' : 'password'}
-                        value={tempValue}
-                        onChange={(e) => { setTempValue(e.target.value); setStatuses(prev => ({ ...prev, [service.id]: 'idle' })) }}
-                        placeholder={service.placeholder}
-                        className="w-full px-3 py-2 pr-9 rounded-lg bg-surface-container-highest/50 text-xs font-body text-on-surface outline-none focus:ring-2 focus:ring-primary/40"
-                        autoFocus
-                        onKeyDown={(e) => e.key === 'Enter' && handleTest(service)}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword(prev => ({ ...prev, [service.id]: !prev[service.id] }))}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 text-on-surface-variant/30 hover:text-on-surface-variant transition-colors"
-                      >
-                        {showPassword[service.id] ? <EyeOff size={14} /> : <Eye size={14} />}
-                      </button>
-                    </div>
-                    <button
-                      onClick={() => handleTest(service)}
-                      disabled={!tempValue.trim() || statuses[service.id] === 'testing'}
-                      className="px-3 py-2 rounded-lg text-xs font-body font-medium bg-primary text-on-primary hover:bg-primary/90 disabled:opacity-40 transition-colors flex items-center gap-1 whitespace-nowrap"
-                    >
-                      {statuses[service.id] === 'testing' ? (
-                        <Loader2 size={12} className="animate-spin" />
-                      ) : (
-                        <Check size={12} strokeWidth={2} />
-                      )}
-                      {service.testable ? 'Tester' : 'Sauver'}
-                    </button>
-                    <button
-                      onClick={() => { setEditing(null); setTempValue('') }}
-                      className="text-on-surface-variant/40 hover:text-on-surface-variant transition-colors"
-                    >
-                      <XCircle size={16} strokeWidth={1.5} />
-                    </button>
-                  </div>
-                )}
-                {statuses[service.id] === 'error' && (
-                  <p className="mt-1 ml-11 text-[10px] text-error font-body">Clé invalide. Vérifiez et réessayez.</p>
-                )}
+                {services.map(renderServiceRow)}
               </div>
             )
           })}
@@ -551,7 +620,9 @@ function StepApiKeys({ onNext, onBack }) {
         {/* Info */}
         <div className="mt-4 bg-surface-container rounded-lg px-4 py-3">
           <p className="text-xs text-on-surface-variant font-body text-center">
-            Seul Apify est requis pour commencer. Les autres services peuvent être configurés plus tard dans les Paramètres.
+            {canContinue
+              ? 'Vous pouvez continuer. Les autres services peuvent être configurés plus tard dans les Paramètres.'
+              : 'Configurez Apify et Gemini pour continuer.'}
           </p>
         </div>
 
@@ -566,7 +637,8 @@ function StepApiKeys({ onNext, onBack }) {
           </button>
           <button
             onClick={onNext}
-            className="bg-primary hover:bg-primary/90 text-on-primary font-body font-medium px-6 py-3 rounded-lg transition-colors"
+            disabled={!canContinue}
+            className="bg-primary hover:bg-primary/90 disabled:opacity-40 disabled:cursor-not-allowed text-on-primary font-body font-medium px-6 py-3 rounded-lg transition-colors"
           >
             Continuer
           </button>
