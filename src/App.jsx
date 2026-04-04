@@ -7,6 +7,7 @@ import Clone from './pages/Clone'
 import Publication from './pages/Publication'
 import Settings from './pages/Settings'
 import Hub from './pages/Hub'
+import Analysis from './pages/Analysis'
 
 function App() {
   return (
@@ -19,6 +20,7 @@ function App() {
         <Route element={<Layout />}>
           <Route path="/radar" element={<Radar />} />
           <Route path="/videos" element={<Videos />} />
+          <Route path="/analysis" element={<Analysis />} />
           <Route path="/clone" element={<Clone />} />
           <Route path="/publication" element={<Publication />} />
           <Route path="/settings" element={<Settings />} />
