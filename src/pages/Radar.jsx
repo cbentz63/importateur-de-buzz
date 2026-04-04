@@ -1,8 +1,12 @@
 import { useState } from 'react'
-import { Search, RefreshCw, Link2, ArrowRight, Eye, Heart, Share2, Bookmark } from 'lucide-react'
+import { Search, RefreshCw, Link2, ArrowRight, Eye, Heart, Share2, Bookmark, AlertCircle, Loader2, Settings as SettingsIcon } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import HelpButton from '../components/HelpButton'
 import Sparkline from '../components/Sparkline'
 import ScoreCircle from '../components/ScoreCircle'
+import { hasApifyToken, runTrendsScraper, waitForRun, getDataset, estimateTrendsCost } from '../utils/apify'
+import { calculateTrendScore, getSparklineColor, extractSparkline } from '../utils/scoring'
+import { getSupabase } from '../lib/supabase'
 
 // ─── Données mockées ───
 
@@ -66,14 +70,129 @@ function formatNumber(n) {
 // ─── Onglet Hashtags ───
 
 function TabHashtags() {
+  const navigate = useNavigate()
   const [country, setCountry] = useState('FR')
   const [count, setCount] = useState('5')
   const [results, setResults] = useState(MOCK_HASHTAGS)
   const [loading, setLoading] = useState(false)
+  const [loadingMsg, setLoadingMsg] = useState('')
+  const [error, setError] = useState('')
+  const [lastUpdate, setLastUpdate] = useState(null)
+  const [isLiveData, setIsLiveData] = useState(false)
 
-  const handleScan = () => {
+  const handleScan = async () => {
+    setError('')
+
+    // Vérifier le token Apify
+    if (!hasApifyToken()) {
+      setError('TOKEN_MISSING')
+      return
+    }
+
     setLoading(true)
-    setTimeout(() => setLoading(false), 1200)
+    setLoadingMsg('Lancement du scraping...')
+
+    // 1. Lancer le scraper
+    const { runId, error: runError } = await runTrendsScraper({ country, count: parseInt(count) })
+    if (runError) {
+      setError(runError)
+      setLoading(false)
+      return
+    }
+
+    // 2. Attendre la fin
+    setLoadingMsg('Scraping en cours — analyse des tendances...')
+    const { status, datasetId, error: waitError } = await waitForRun(runId)
+    if (waitError || status !== 'SUCCEEDED') {
+      setError(waitError || `Scraping échoué (${status})`)
+      setLoading(false)
+      return
+    }
+
+    // 3. Récupérer les données
+    setLoadingMsg('Récupération des résultats...')
+    const { items, error: dataError } = await getDataset(datasetId)
+    if (dataError || !items) {
+      setError(dataError || 'Aucune donnée retournée.')
+      setLoading(false)
+      return
+    }
+
+    // 4. Mapper et scorer les résultats
+    const mapped = items
+      .filter(item => item.name || item.title)
+      .map((item, i) => {
+        const trend = {
+          rank: item.rank || i + 1,
+          rankDiff: item.rankDiff || 0,
+          markedAsNew: item.markedAsNew || false,
+          viewCount: item.viewCount || item.views || 0,
+          videoCount: item.videoCount || item.posts || 0,
+          trendingHistogram: item.trendingHistogram || item.histogram || [],
+        }
+        const name = item.name || item.title || ''
+        return {
+          rank: trend.rank,
+          name: name.startsWith('#') ? name : `#${name}`,
+          score: calculateTrendScore(trend),
+          sparkline: extractSparkline(trend.trendingHistogram),
+          color: getSparklineColor(trend.trendingHistogram),
+          raw: item,
+        }
+      })
+      .sort((a, b) => b.score - a.score)
+
+    // 5. Sauvegarder dans Supabase si disponible
+    const supabase = getSupabase()
+    if (supabase && mapped.length > 0) {
+      try {
+        // Créer l'entrée search_trends
+        const { data: searchData } = await supabase
+          .from('search_trends')
+          .insert({
+            trend_type: 'hashtag',
+            country,
+            max_results: parseInt(count),
+            status: 'done',
+            results_count: mapped.length,
+            scraped_at: new Date().toISOString(),
+            last_run_at: new Date().toISOString(),
+            apify_run_id: runId,
+            apify_dataset_id: datasetId,
+          })
+          .select('id')
+          .single()
+
+        if (searchData?.id) {
+          // Insérer les trend_candidates
+          const candidates = mapped.map(tag => ({
+            search_trend_id: searchData.id,
+            trend_name: tag.name,
+            trend_type: 'hashtag',
+            country,
+            rank: tag.rank,
+            rank_diff: tag.raw.rankDiff || 0,
+            marked_as_new: tag.raw.markedAsNew || false,
+            view_count: tag.raw.viewCount || tag.raw.views || 0,
+            video_count: tag.raw.videoCount || tag.raw.posts || 0,
+            views_per_video: tag.raw.videoCount > 0 ? Math.round((tag.raw.viewCount || 0) / tag.raw.videoCount) : 0,
+            trending_histogram: tag.raw.trendingHistogram || tag.raw.histogram || null,
+            trend_score: tag.score,
+            trend_url: tag.raw.url || null,
+            scraped_at: new Date().toISOString(),
+          }))
+          await supabase.from('trend_candidates').insert(candidates)
+        }
+      } catch {
+        // Sauvegarde Supabase optionnelle — on continue même si ça échoue
+      }
+    }
+
+    setResults(mapped)
+    setLastUpdate(new Date())
+    setIsLiveData(true)
+    setLoading(false)
+    setLoadingMsg('')
   }
 
   const selectClass = "px-4 py-3 rounded-lg bg-surface-container-highest/50 font-body text-sm text-on-surface appearance-none outline-none focus:ring-2 focus:ring-primary/40 transition-all cursor-pointer"
@@ -116,75 +235,116 @@ function TabHashtags() {
             disabled={loading}
             className="bg-primary hover:bg-primary/90 disabled:opacity-60 text-on-primary font-body font-medium text-sm px-8 py-3 rounded-lg transition-colors whitespace-nowrap"
           >
-            {loading ? 'Scan en cours...' : 'Scanner les trends'}
+            {loading ? (
+              <span className="flex items-center gap-2">
+                <Loader2 size={16} className="animate-spin" />
+                Scan en cours...
+              </span>
+            ) : 'Scanner les trends'}
           </button>
         </div>
         <p className="mt-3 text-xs text-on-surface-variant/50 font-body">
-          💳 Coût estimé : ~$0.02
+          💳 Coût estimé : ~${estimateTrendsCost(parseInt(count))}
         </p>
       </div>
 
-      {/* En-têtes colonnes */}
-      <div className="mt-8 grid grid-cols-[1fr_120px_70px_100px] items-center px-4">
-        <span className="text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-widest">
-          Rang + Hashtag
-        </span>
-        <span className="text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-widest text-center">
-          Tendance<br />7j
-        </span>
-        <span className="text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-widest text-center">
-          Score
-        </span>
-        <span className="text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-widest text-right">
-          Action
-        </span>
-      </div>
+      {/* Message de chargement */}
+      {loading && (
+        <div className="mt-4 flex items-center gap-2 px-2">
+          <Loader2 size={14} className="animate-spin text-primary" />
+          <p className="text-xs text-on-surface-variant font-body">{loadingMsg}</p>
+        </div>
+      )}
 
-      {/* Liste hashtags */}
-      <div className="mt-3 space-y-2">
-        {results.map((tag) => (
-          <div
-            key={tag.rank}
-            className="bg-surface-container-lowest rounded-xl px-6 py-5 shadow-ambient grid grid-cols-[1fr_120px_70px_100px] items-center"
-          >
-            {/* Rang + Hashtag */}
-            <div className="flex items-center gap-4">
-              <span className="text-sm font-body text-on-surface-variant/50 w-6">
-                #{tag.rank}
-              </span>
-              <span className="font-headline font-black text-lg text-on-surface tracking-tight">
-                {tag.name}
-              </span>
-            </div>
-
-            {/* Sparkline */}
-            <div className="flex justify-center">
-              <Sparkline data={tag.sparkline} color={tag.color} />
-            </div>
-
-            {/* Score */}
-            <div className="flex justify-center">
-              <ScoreCircle score={tag.score} />
-            </div>
-
-            {/* Action */}
-            <div className="flex justify-end">
-              <button className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-body font-medium text-on-surface-variant bg-surface-container hover:bg-surface-container-high transition-colors">
-                Explorer
-                <ArrowRight size={14} strokeWidth={1.5} />
-              </button>
-            </div>
+      {/* Erreurs */}
+      {error === 'TOKEN_MISSING' && (
+        <div className="mt-4 bg-orange-50 rounded-xl p-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <AlertCircle size={16} className="text-orange-500" />
+            <p className="text-sm text-orange-800 font-body">
+              Configurez votre clé API Apify pour scanner les tendances.
+            </p>
           </div>
-        ))}
-      </div>
+          <button
+            onClick={() => navigate('/settings')}
+            className="flex items-center gap-1.5 text-sm font-body font-medium text-primary hover:text-primary/80 transition-colors"
+          >
+            <SettingsIcon size={14} strokeWidth={1.5} />
+            Settings
+          </button>
+        </div>
+      )}
+      {error && error !== 'TOKEN_MISSING' && (
+        <div className="mt-4 bg-error-container rounded-xl p-4 flex items-center gap-2">
+          <AlertCircle size={16} className="text-error" />
+          <p className="text-sm text-on-error-container font-body">{error}</p>
+        </div>
+      )}
+
+      {/* En-têtes colonnes */}
+      {results.length > 0 && (
+        <>
+          <div className="mt-8 grid grid-cols-[1fr_120px_70px_100px] items-center px-4">
+            <span className="text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-widest">
+              Rang + Hashtag
+            </span>
+            <span className="text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-widest text-center">
+              Tendance<br />7j
+            </span>
+            <span className="text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-widest text-center">
+              Score
+            </span>
+            <span className="text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-widest text-right">
+              Action
+            </span>
+          </div>
+
+          {/* Liste hashtags */}
+          <div className="mt-3 space-y-2">
+            {results.map((tag, i) => (
+              <div
+                key={`${tag.name}-${i}`}
+                className="bg-surface-container-lowest rounded-xl px-6 py-5 shadow-ambient grid grid-cols-[1fr_120px_70px_100px] items-center"
+              >
+                <div className="flex items-center gap-4">
+                  <span className="text-sm font-body text-on-surface-variant/50 w-6">
+                    #{tag.rank}
+                  </span>
+                  <span className="font-headline font-black text-lg text-on-surface tracking-tight">
+                    {tag.name}
+                  </span>
+                </div>
+                <div className="flex justify-center">
+                  <Sparkline data={tag.sparkline} color={tag.color} />
+                </div>
+                <div className="flex justify-center">
+                  <ScoreCircle score={tag.score} />
+                </div>
+                <div className="flex justify-end">
+                  <button className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-body font-medium text-on-surface-variant bg-surface-container hover:bg-surface-container-high transition-colors">
+                    Explorer
+                    <ArrowRight size={14} strokeWidth={1.5} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
 
       {/* Footer */}
       <div className="mt-6 flex items-center justify-between px-2">
         <p className="text-xs text-on-surface-variant/50 font-body">
-          Dernière mise à jour : il y a 2h
+          {isLiveData && lastUpdate
+            ? `Dernière mise à jour : ${lastUpdate.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`
+            : isLiveData ? 'Données en direct' : 'Données de démonstration'}
         </p>
-        <button className="flex items-center gap-1.5 text-xs font-body font-semibold text-primary uppercase tracking-wider hover:text-primary/80 transition-colors">
-          <RefreshCw size={14} strokeWidth={1.5} />
+        <button
+          onClick={handleScan}
+          disabled={loading}
+          className="flex items-center gap-1.5 text-xs font-body font-semibold text-primary uppercase tracking-wider hover:text-primary/80 transition-colors disabled:opacity-40"
+        >
+          <RefreshCw size={14} strokeWidth={1.5} className={loading ? 'animate-spin' : ''} />
           Rafraîchir
         </button>
       </div>

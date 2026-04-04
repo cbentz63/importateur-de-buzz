@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { HelpCircle, RefreshCw, ExternalLink, RotateCcw } from 'lucide-react'
+import { HelpCircle, RefreshCw, ExternalLink, RotateCcw, Check, Loader2, XCircle } from 'lucide-react'
 import { clearSupabaseCredentials } from '../lib/supabase'
+import { getApifyToken, setApifyToken, testApifyToken } from '../utils/apify'
 
 const COUNTRIES = [
   { code: 'FR', label: 'France' },
@@ -50,6 +51,34 @@ export default function Settings() {
   const [videosCount, setVideosCount] = useState('10')
   const [enrichment, setEnrichment] = useState('top5')
   const [connectedServices, setConnectedServices] = useState({})
+
+  // État Apify
+  const [apifyTokenInput, setApifyTokenInput] = useState('')
+  const [apifyStatus, setApifyStatus] = useState('idle') // idle, testing, connected, error
+  const [apifyEditing, setApifyEditing] = useState(false)
+
+  useEffect(() => {
+    const token = getApifyToken()
+    if (token) {
+      setApifyTokenInput(token)
+      setApifyStatus('connected')
+      setConnectedServices(prev => ({ ...prev, apify: true }))
+    }
+  }, [])
+
+  const handleApifySave = async () => {
+    if (!apifyTokenInput.trim()) return
+    setApifyStatus('testing')
+    const result = await testApifyToken(apifyTokenInput.trim())
+    if (result.ok) {
+      setApifyToken(apifyTokenInput.trim())
+      setApifyStatus('connected')
+      setConnectedServices(prev => ({ ...prev, apify: true }))
+      setApifyEditing(false)
+    } else {
+      setApifyStatus('error')
+    }
+  }
 
   const selectClass = "w-full px-4 py-3 rounded-lg bg-surface-container-highest/50 font-body text-sm text-on-surface appearance-none outline-none focus:ring-2 focus:ring-primary/40 transition-all cursor-pointer"
 
@@ -189,11 +218,69 @@ export default function Settings() {
             </button>
           </div>
           <p className="text-xs text-on-surface-variant/60 font-body mb-6">
-            Les clés API sont stockées de manière sécurisée dans Replit Secrets
+            Les clés API sont stockées localement dans votre navigateur
           </p>
 
+          {/* ─── Apify (câblé) ─── */}
+          <div className="py-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <div className="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-sm">🔍</div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-body font-medium text-sm text-on-surface">Apify</span>
+                    {apifyStatus === 'connected' && <div className="w-2 h-2 rounded-full bg-green-500" />}
+                    {apifyStatus === 'error' && <div className="w-2 h-2 rounded-full bg-red-500" />}
+                    {(apifyStatus === 'idle' || apifyStatus === 'testing') && <div className="w-2 h-2 rounded-full bg-orange-400" />}
+                  </div>
+                  <span className="text-xs text-on-surface-variant font-body">Scraping TikTok</span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <HelpCircle size={16} strokeWidth={1.5} className="text-on-surface-variant/40" />
+                {!apifyEditing && (
+                  <button
+                    onClick={() => setApifyEditing(true)}
+                    className="px-4 py-1.5 rounded-lg text-xs font-body font-medium text-on-surface-variant bg-surface-container hover:bg-surface-container-high transition-colors"
+                  >
+                    {apifyStatus === 'connected' ? 'Modifier' : 'Configurer'}
+                  </button>
+                )}
+              </div>
+            </div>
+            {apifyEditing && (
+              <div className="mt-3 flex items-center gap-2">
+                <input
+                  type="text"
+                  value={apifyTokenInput}
+                  onChange={(e) => { setApifyTokenInput(e.target.value); setApifyStatus('idle') }}
+                  placeholder="apify_api_..."
+                  className="flex-1 px-3 py-2 rounded-lg bg-surface-container-highest/50 text-xs font-body text-on-surface outline-none focus:ring-2 focus:ring-primary/40"
+                />
+                <button
+                  onClick={handleApifySave}
+                  disabled={!apifyTokenInput.trim() || apifyStatus === 'testing'}
+                  className="px-3 py-2 rounded-lg text-xs font-body font-medium bg-primary text-on-primary hover:bg-primary/90 disabled:opacity-40 transition-colors flex items-center gap-1"
+                >
+                  {apifyStatus === 'testing' ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} strokeWidth={2} />}
+                  {apifyStatus === 'testing' ? 'Test...' : 'Tester'}
+                </button>
+                <button
+                  onClick={() => { setApifyEditing(false); setApifyTokenInput(getApifyToken()); setApifyStatus(getApifyToken() ? 'connected' : 'idle') }}
+                  className="px-2 py-2 rounded-lg text-xs text-on-surface-variant/50 hover:text-on-surface-variant transition-colors"
+                >
+                  <XCircle size={14} strokeWidth={1.5} />
+                </button>
+              </div>
+            )}
+            {apifyStatus === 'error' && (
+              <p className="mt-2 text-xs text-error font-body">Token invalide. Vérifiez votre clé API Apify.</p>
+            )}
+          </div>
+
+          {/* ─── Autres services (non câblés) ─── */}
           <div className="space-y-0">
-            {API_SERVICES.map((service) => {
+            {API_SERVICES.filter(s => s.id !== 'apify').map((service) => {
               const isConnected = !!connectedServices[service.id]
               return (
                 <div key={service.id} className="flex items-center justify-between py-4">
