@@ -80,9 +80,10 @@ export default function Clone() {
           CLONER
         </h1>
         <HelpButton
+          sectionId="clone_overview"
           variant="pill"
           title="Comment fonctionne le clonage"
-          description="Le clonage analyse la vidéo source avec Gemini, extrait les frames clés, génère de nouveaux clips via IA, puis assemble le tout en une vidéo finale."
+          description="Le clonage analyse la vidéo source avec Gemini, extrait les frames, génère des clips IA."
         />
       </div>
 

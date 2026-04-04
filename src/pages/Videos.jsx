@@ -97,9 +97,10 @@ export default function Videos() {
           Radar &gt; #fruitstory &gt; <span className="text-on-surface-variant">10 vidéos</span>
         </p>
         <HelpButton
+          sectionId="videos_overview"
           variant="pill"
           title="Liste des vidéos"
-          description="Les vidéos sont triées par Priority Score (100 pts). Le score combine vues, partages, saves, overperformance et engagement. Les scores avec ~ indiquent que le profil n'a pas été enrichi."
+          description="Les vidéos sont triées par Priority Score (100 pts)."
         />
       </div>
 

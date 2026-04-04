@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Clock, ArrowLeft, HelpCircle, CheckCircle2, XCircle, Loader2, Copy, Check, AlertTriangle } from 'lucide-react'
+import { Clock, ArrowLeft, CheckCircle2, XCircle, Loader2, Copy, Check, AlertTriangle } from 'lucide-react'
 import { testSupabaseConnection, initSupabase } from '../lib/supabase'
+import HelpButton from '../components/HelpButton'
 import { SQL_INSTALL_SCRIPT } from '../lib/sqlScript'
 
 const API_SERVICES = [
@@ -141,10 +142,15 @@ function StepSupabase({ onNext, onBack }) {
         </p>
 
         {/* Pill aide */}
-        <button className="mt-4 inline-flex items-center gap-1.5 text-sm text-primary font-body font-medium bg-primary/10 px-3 py-1.5 rounded-full hover:bg-primary/15 transition-colors">
-          <HelpCircle size={14} strokeWidth={1.5} />
-          Comment faire ?
-        </button>
+        <div className="mt-4">
+          <HelpButton
+            sectionId="onboarding_supabase"
+            variant="pill"
+            pillLabel="Comment faire ?"
+            title="Connexion à Supabase"
+            description="Créez votre compte Supabase gratuit et récupérez votre URL de projet et votre clé anon."
+          />
+        </div>
 
         {/* Champs */}
         <div className="mt-6 space-y-4">

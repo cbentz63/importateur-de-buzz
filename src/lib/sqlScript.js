@@ -41,6 +41,8 @@ CREATE TABLE help_content (
   title text NOT NULL,
   description text,
   vimeo_url text,
+  action_url text,
+  action_label text,
   is_tip boolean DEFAULT false,
   tip_condition text,
   created_at timestamptz DEFAULT now(),
@@ -216,30 +218,34 @@ CREATE INDEX idx_trend_history_scraped ON trend_history(scraped_at);
 CREATE INDEX idx_help_content_section ON help_content(section_id);
 
 -- 6. DONNÉES DE RÉFÉRENCE
-INSERT INTO help_content (section_id, title, description, vimeo_url, is_tip, tip_condition) VALUES
-('onboarding_welcome', 'Bienvenue dans Importateur de Buzz', 'Découvrez comment installer et configurer votre application en moins de 60 minutes.', NULL, false, NULL),
-('onboarding_supabase', 'Connexion à Supabase', 'Créez votre compte Supabase gratuit et récupérez votre URL de projet et votre clé anon.', NULL, false, NULL),
-('onboarding_apify', 'Clé API Apify', 'Créez votre compte Apify et récupérez votre token API pour le scraping TikTok.', NULL, false, NULL),
-('onboarding_gemini', 'Clé API Gemini', 'Accédez à Google AI Studio pour obtenir votre clé API Gemini (gratuit, 500 req/jour).', NULL, false, NULL),
-('onboarding_cloudinary', 'Configuration Cloudinary', 'Créez votre compte Cloudinary pour le stockage média et l''extraction de frames.', NULL, false, NULL),
-('onboarding_kie', 'Configuration KIE.ai', 'Créez votre compte KIE.ai pour la génération vidéo IA (Seedance, Kling, Grok).', NULL, false, NULL),
-('onboarding_fal', 'Configuration Fal.ai', 'Créez votre compte Fal.ai pour l''assemblage et le montage vidéo final.', NULL, false, NULL),
-('onboarding_uploadpost', 'Configuration UploadPost', 'Créez votre compte UploadPost pour la publication automatique sur TikTok.', NULL, false, NULL),
-('radar_hashtags', 'Radar Hashtags', 'Détectez les hashtags trending par pays.', NULL, false, NULL),
-('radar_search', 'Recherche par mots-clés', 'Recherchez des vidéos par mot-clé.', NULL, false, NULL),
-('radar_import', 'Import par URL', 'Collez l''URL d''une vidéo TikTok pour l''analyser.', NULL, false, NULL),
-('radar_sound', 'Sound Radar', 'Les sons détectés dans les vidéos scrapées.', NULL, false, NULL),
-('analysis_marketing', 'Analyse Marketing', 'Rapport complet : hook, structure, rythme, engagement.', NULL, false, NULL),
-('clone_faithful', 'Clone Fidèle', 'Reproduit la vidéo quasi à l''identique.', NULL, false, NULL),
-('clone_intelligent', 'Clone Intelligent', 'Même structure, votre style.', NULL, false, NULL),
-('clone_brand', 'Adaptation Marque', 'Même mécanique virale, au service de votre produit.', NULL, false, NULL),
-('clone_audio', 'Audio de la vidéo', 'Cochez pour conserver la musique/voix de la vidéo source.', NULL, false, NULL),
-('clone_model', 'Choix du modèle IA', 'Seedance 1.5 Pro (~$0.10/clip) est recommandé.', NULL, false, NULL),
-('pub_tip_music', 'Taguez la musique manuellement', 'Si TikTok ne détecte pas le son, taguez-le manuellement.', NULL, true, 'audio_original_kept'),
-('pub_tip_ai_label', 'Déclarez le contenu IA', 'On recommande de cocher Contenu IA pour éviter toute pénalité.', NULL, true, 'ai_not_declared'),
-('pub_tip_hashtags', 'Ajoutez des hashtags', 'Les vidéos avec 3-5 hashtags ont un meilleur référencement.', NULL, true, 'no_hashtags'),
-('pub_tip_duration', 'Vidéo longue = meilleur CPM', 'Les vidéos de plus de 60s génèrent plus de revenus.', NULL, true, 'video_over_60s'),
-('pub_tip_manual_tag', 'Comment taguer un son manuellement', 'Ouvrez votre vidéo dans l''app TikTok, cliquez Ajouter un son...', NULL, false, NULL);
+INSERT INTO help_content (section_id, title, description, vimeo_url, action_url, action_label, is_tip, tip_condition) VALUES
+('onboarding_welcome', 'Bienvenue dans Importateur de Buzz', 'Découvrez comment installer et configurer votre application en moins de 60 minutes.', NULL, NULL, NULL, false, NULL),
+('onboarding_supabase', 'Connexion à Supabase', 'Créez votre compte Supabase gratuit et récupérez votre URL de projet et votre clé anon. Rendez-vous sur supabase.com, créez un nouveau projet, puis copiez l''URL et la clé anon depuis les paramètres API.', 'https://vimeo.com/1180055332/765afad629', 'https://supabase.com/', 'Créer un compte Supabase', false, NULL),
+('onboarding_apify', 'Clé API Apify', 'Créez votre compte Apify et récupérez votre token API pour le scraping TikTok.', NULL, 'https://apify.com/', 'Créer un compte Apify', false, NULL),
+('onboarding_gemini', 'Clé API Gemini', 'Accédez à Google AI Studio pour obtenir votre clé API Gemini (gratuit, 500 req/jour).', NULL, 'https://aistudio.google.com/', 'Ouvrir Google AI Studio', false, NULL),
+('onboarding_cloudinary', 'Configuration Cloudinary', 'Créez votre compte Cloudinary pour le stockage média et l''extraction de frames.', NULL, 'https://cloudinary.com/', 'Créer un compte Cloudinary', false, NULL),
+('onboarding_kie', 'Configuration KIE.ai', 'Créez votre compte KIE.ai pour la génération vidéo IA (Seedance, Kling, Grok).', NULL, 'https://kie.ai/', 'Créer un compte KIE.ai', false, NULL),
+('onboarding_fal', 'Configuration Fal.ai', 'Créez votre compte Fal.ai pour l''assemblage et le montage vidéo final.', NULL, 'https://fal.ai/', 'Créer un compte Fal.ai', false, NULL),
+('onboarding_uploadpost', 'Configuration UploadPost', 'Créez votre compte UploadPost pour la publication automatique sur TikTok.', NULL, 'https://uploadpost.io/', 'Créer un compte UploadPost', false, NULL),
+('radar_overview', 'Comment fonctionne le Radar', 'Le Radar détecte les tendances TikTok par hashtags, mots-clés ou URL. Il utilise Apify pour scraper les données et calcule un Trend Score basé sur le rang, le momentum, la fraîcheur, le volume et la qualité des vidéos.', NULL, NULL, NULL, false, NULL),
+('radar_hashtags', 'Radar Hashtags', 'Détectez les hashtags trending par pays. Le Trend Score combine le rang, le momentum, le volume et l''accélération.', NULL, NULL, NULL, false, NULL),
+('radar_search', 'Recherche par mots-clés', 'Recherchez des vidéos par mot-clé avec tri par pertinence, likes ou date.', NULL, NULL, NULL, false, NULL),
+('radar_import', 'Import par URL', 'Collez l''URL d''une vidéo TikTok pour l''analyser et découvrir son contexte.', NULL, NULL, NULL, false, NULL),
+('radar_sound', 'Sound Radar', 'Les sons détectés dans les vidéos scrapées. Les sons Original indiquent un potentiel format trend.', NULL, NULL, NULL, false, NULL),
+('videos_overview', 'Liste des vidéos', 'Les vidéos sont triées par Priority Score (100 pts). Le score combine vues, partages, saves, overperformance et engagement. Les scores avec ~ indiquent que le profil n''a pas été enrichi.', NULL, NULL, NULL, false, NULL),
+('analysis_marketing', 'Analyse Marketing', 'Rapport complet : hook, structure narrative, rythme, rétention, engagement. Téléchargeable en MD.', NULL, NULL, NULL, false, NULL),
+('clone_overview', 'Comment fonctionne le clonage', 'Le clonage analyse la vidéo source avec Gemini, extrait les frames clés, génère de nouveaux clips via IA, puis assemble le tout en une vidéo finale.', NULL, NULL, NULL, false, NULL),
+('clone_faithful', 'Clone Fidèle', 'Reproduit la vidéo quasi à l''identique. Seule modification : la langue.', NULL, NULL, NULL, false, NULL),
+('clone_intelligent', 'Clone Intelligent', 'Même structure, votre style. Décrivez ce que vous voulez.', NULL, NULL, NULL, false, NULL),
+('clone_brand', 'Adaptation Marque', 'Même mécanique virale, au service de votre produit.', NULL, NULL, NULL, false, NULL),
+('clone_audio', 'Audio de la vidéo', 'Cochez pour conserver la musique/voix de la vidéo source. Recommandé quand la musique EST la trend.', NULL, NULL, NULL, false, NULL),
+('clone_model', 'Choix du modèle IA', 'Seedance 1.5 Pro (~$0.10/clip) est recommandé. Kling 3.0 (~$0.60/clip) offre une meilleure cohérence.', NULL, NULL, NULL, false, NULL),
+('publication_overview', 'Publier sur TikTok', 'Publiez votre vidéo clonée sur TikTok via UploadPost. Ajoutez description, hashtags, vignette et programmez la publication.', NULL, NULL, NULL, false, NULL),
+('pub_tip_music', 'Taguez la musique manuellement', 'Si TikTok ne détecte pas le son, taguez-le manuellement dans l''app.', NULL, NULL, NULL, true, 'audio_original_kept'),
+('pub_tip_ai_label', 'Déclarez le contenu IA', 'On recommande de cocher Contenu IA pour éviter toute pénalité.', NULL, NULL, NULL, true, 'ai_not_declared'),
+('pub_tip_hashtags', 'Ajoutez des hashtags', 'Les vidéos avec 3-5 hashtags ont un meilleur référencement.', NULL, NULL, NULL, true, 'no_hashtags'),
+('pub_tip_duration', 'Vidéo longue = meilleur CPM', 'Les vidéos de plus de 60s génèrent plus de revenus.', NULL, NULL, NULL, true, 'video_over_60s'),
+('pub_tip_manual_tag', 'Comment taguer un son manuellement', 'Ouvrez votre vidéo dans l''app TikTok, cliquez Ajouter un son...', NULL, NULL, NULL, false, NULL);
 
 INSERT INTO app_settings (default_country, default_trends_count, default_videos_count, default_enrichment)
 VALUES ('FR', 5, 10, 'top5');
@@ -268,5 +274,26 @@ CREATE TRIGGER tr_help_content_updated BEFORE UPDATE ON help_content
   FOR EACH ROW EXECUTE FUNCTION update_updated_at();
 CREATE TRIGGER tr_selected_videos_updated BEFORE UPDATE ON selected_videos
   FOR EACH ROW EXECUTE FUNCTION update_updated_at();
--- FIN DU SCRIPT — 8 tables, 12 index, 24 help_content, 1 app_settings
+-- FIN DU SCRIPT — 8 tables, 12 index, 27 help_content, 1 app_settings
 `;
+
+// Script de migration pour bases existantes (ajoute les nouvelles colonnes)
+export const SQL_MIGRATION_HELP_COLUMNS = `
+ALTER TABLE help_content ADD COLUMN IF NOT EXISTS action_url TEXT DEFAULT NULL;
+ALTER TABLE help_content ADD COLUMN IF NOT EXISTS action_label TEXT DEFAULT NULL;
+
+UPDATE help_content SET
+  description = 'Créez votre compte Supabase gratuit et récupérez votre URL de projet et votre clé anon. Rendez-vous sur supabase.com, créez un nouveau projet, puis copiez l''URL et la clé anon depuis les paramètres API.',
+  vimeo_url = 'https://vimeo.com/1180055332/765afad629',
+  action_url = 'https://supabase.com/',
+  action_label = 'Créer un compte Supabase'
+WHERE section_id = 'onboarding_supabase';
+
+INSERT INTO help_content (section_id, title, description, is_tip) VALUES
+  ('radar_overview', 'Comment fonctionne le Radar', 'Le Radar détecte les tendances TikTok par hashtags, mots-clés ou URL.', false),
+  ('videos_overview', 'Liste des vidéos', 'Les vidéos sont triées par Priority Score (100 pts).', false),
+  ('clone_overview', 'Comment fonctionne le clonage', 'Le clonage analyse la vidéo source avec Gemini, extrait les frames, génère des clips IA.', false),
+  ('publication_overview', 'Publier sur TikTok', 'Publiez votre vidéo clonée sur TikTok via UploadPost.', false)
+ON CONFLICT (section_id) DO NOTHING;
+`;
+

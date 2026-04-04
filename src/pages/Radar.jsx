@@ -474,9 +474,10 @@ export default function Radar() {
           RADAR
         </h1>
         <HelpButton
+          sectionId="radar_overview"
           variant="pill"
           title="Comment fonctionne le Radar"
-          description="Le Radar détecte les tendances TikTok par hashtags, mots-clés ou URL. Il utilise Apify pour scraper les données et calcule un Trend Score basé sur le rang, le momentum, la fraîcheur, le volume et la qualité des vidéos."
+          description="Le Radar détecte les tendances TikTok par hashtags, mots-clés ou URL."
         />
       </div>
 
