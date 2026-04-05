@@ -77,12 +77,19 @@ export async function runTikTokScraper({ hashtags, searchQueries, resultsPerPage
 
   try {
     const body = { resultsPerPage, proxyCountryCode }
-    if (hashtags) body.hashtags = hashtags
-    if (searchQueries) body.searchQueries = searchQueries
-    // searchSorting : string ("0"=relevance, "1"=most_liked, "3"=date)
-    if (searchSorting !== undefined) body.searchSorting = String(searchSorting)
-    // searchDatePosted : string ("0"=all, "1"=week, "2"=month, "3"=3months, "4"=6months)
-    if (searchDatePosted !== undefined) body.searchDatePosted = String(searchDatePosted)
+
+    if (hashtags) {
+      // Mode hashtag — pas de searchSection
+      body.hashtags = hashtags
+    } else if (searchQueries) {
+      // Mode search — searchSection obligatoire, types INTEGER
+      body.searchQueries = searchQueries
+      body.searchSection = '/video'
+      if (searchSorting !== undefined) body.searchSorting = parseInt(searchSorting, 10)
+      if (searchDatePosted !== undefined) body.searchDatePosted = parseInt(searchDatePosted, 10)
+    }
+
+    console.log('[Apify] Body envoyé:', JSON.stringify(body, null, 2))
 
     const res = await fetch(
       `${APIFY_BASE}/acts/clockworks~tiktok-scraper/runs?token=${token}`,
@@ -95,6 +102,7 @@ export async function runTikTokScraper({ hashtags, searchQueries, resultsPerPage
 
     if (!res.ok) {
       const data = await res.json().catch(() => ({}))
+      console.log('[Apify] Erreur:', JSON.stringify(data, null, 2))
       return { runId: null, error: data?.error?.message || `Erreur ${res.status}` }
     }
 
