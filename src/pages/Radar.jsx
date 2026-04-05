@@ -606,6 +606,9 @@ function TabKeywords() {
 
   const selectClass = "px-4 py-3 rounded-lg bg-surface-container-highest/50 font-body text-sm text-on-surface appearance-none outline-none focus:ring-2 focus:ring-primary/40 transition-all cursor-pointer"
 
+  // Mapper les valeurs du select période (0-5) vers les jours attendus par Apify
+  const PERIOD_TO_DAYS = { '0': '', '1': '1', '2': '7', '3': '30', '4': '90', '5': '180' }
+
   const handleSearch = async () => {
     if (!query.trim()) return
     setError('')
@@ -619,14 +622,12 @@ function TabKeywords() {
     setLoadingMsg('Lancement de la recherche...')
 
     // 1. Lancer le TikTok Scraper en mode search
-    // searchSorting: 0=relevance, 1=most_liked, 3=date (entier)
-    // searchDatePosted: 0=all, 1=yesterday, 2=week, 3=month, 4=3months, 5=6months (entier)
     const { runId, error: runError } = await runTikTokScraper({
       searchQueries: [query.trim()],
       resultsPerPage: parseInt(count),
       proxyCountryCode: country,
       searchSorting: sort,
-      searchDatePosted: period,
+      searchDatePosted: PERIOD_TO_DAYS[period] || '',
     })
     if (runError) { setError(runError); setLoading(false); return }
 

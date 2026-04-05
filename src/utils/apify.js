@@ -79,10 +79,10 @@ export async function runTikTokScraper({ hashtags, searchQueries, resultsPerPage
     const body = { resultsPerPage, proxyCountryCode }
     if (hashtags) body.hashtags = hashtags
     if (searchQueries) body.searchQueries = searchQueries
-    // searchSorting : entier (0=relevance, 1=most_liked, 3=date)
-    if (searchSorting !== undefined) body.searchSorting = parseInt(searchSorting, 10)
-    // searchDatePosted : entier (0=all, 1=yesterday, 2=week, 3=month, 4=3months, 5=6months)
-    if (searchDatePosted !== undefined && searchDatePosted !== '0') body.searchDatePosted = parseInt(searchDatePosted, 10)
+    // searchSorting : string ("0"=relevance, "1"=most_liked, "3"=date)
+    if (searchSorting !== undefined) body.searchSorting = String(searchSorting)
+    // searchDatePosted : string (""=all, "1"=24h, "7"=week, "30"=month, "90"=3months, "180"=6months)
+    if (searchDatePosted !== undefined && searchDatePosted !== '0') body.searchDatePosted = String(searchDatePosted)
 
     const res = await fetch(
       `${APIFY_BASE}/acts/clockworks~tiktok-scraper/runs?token=${token}`,
