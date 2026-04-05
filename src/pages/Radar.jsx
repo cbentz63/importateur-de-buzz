@@ -606,9 +606,6 @@ function TabKeywords() {
 
   const selectClass = "px-4 py-3 rounded-lg bg-surface-container-highest/50 font-body text-sm text-on-surface appearance-none outline-none focus:ring-2 focus:ring-primary/40 transition-all cursor-pointer"
 
-  // Mapper les valeurs de période vers le format Apify
-  const periodToApify = { '0': '', '1': '1', '2': '7', '3': '30', '4': '90', '5': '180' }
-
   const handleSearch = async () => {
     if (!query.trim()) return
     setError('')
@@ -622,12 +619,14 @@ function TabKeywords() {
     setLoadingMsg('Lancement de la recherche...')
 
     // 1. Lancer le TikTok Scraper en mode search
+    // searchSorting: 0=relevance, 1=most_liked, 3=date (entier)
+    // searchDatePosted: 0=all, 1=yesterday, 2=week, 3=month, 4=3months, 5=6months (entier)
     const { runId, error: runError } = await runTikTokScraper({
       searchQueries: [query.trim()],
       resultsPerPage: parseInt(count),
       proxyCountryCode: country,
       searchSorting: sort,
-      searchDatePosted: periodToApify[period] || '',
+      searchDatePosted: period,
     })
     if (runError) { setError(runError); setLoading(false); return }
 
@@ -745,7 +744,7 @@ function TabKeywords() {
     <div>
       <div className="bg-surface-container-lowest rounded-xl p-6 shadow-ambient">
         <h3 className="font-headline font-black text-xs text-on-surface-variant uppercase tracking-widest mb-4">
-          Trouver les tendances
+          Rechercher des vidéos
         </h3>
 
         {/* Champ recherche */}
@@ -754,7 +753,7 @@ function TabKeywords() {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Ex: dance challenge, recette rapide..."
+            placeholder="Ex: chat mignon, recette facile, unboxing..."
             className="w-full px-5 py-4 pr-12 rounded-xl bg-surface-container-highest/40 font-body text-sm text-on-surface placeholder:text-on-surface-variant/40 outline-none focus:ring-2 focus:ring-primary/40 transition-all"
             onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
           />
