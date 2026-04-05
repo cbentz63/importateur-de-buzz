@@ -142,7 +142,7 @@ export async function waitForRun(runId, { interval = 3000, timeout = 120000 } = 
     }
   }
 
-  return { status: 'TIMEOUT', datasetId: null, error: 'Le scraping prend plus longtemps que prévu. Réessayez dans quelques minutes.' }
+  return { status: 'TIMEOUT', datasetId: null, error: 'Le scraping prend plus longtemps que prévu (timeout après ' + Math.round(timeout / 1000) + 's). Réessayez avec moins de résultats.' }
 }
 
 /**

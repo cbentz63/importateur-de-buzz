@@ -110,8 +110,8 @@ function TabHashtags() {
       })
       if (runError) { setError(runError); setExploringTag(null); return }
 
-      // 2. Attendre
-      const { status, datasetId, error: waitError } = await waitForRun(runId)
+      // 2. Attendre (timeout étendu pour le TikTok Scraper)
+      const { status, datasetId, error: waitError } = await waitForRun(runId, { timeout: 180000 })
       if (waitError || status !== 'SUCCEEDED') {
         setError(waitError || `Exploration échouée (${status})`)
         setExploringTag(null)
@@ -627,9 +627,9 @@ function TabKeywords() {
     })
     if (runError) { setError(runError); setLoading(false); return }
 
-    // 2. Attendre
-    setLoadingMsg('Recherche en cours — analyse des vidéos...')
-    const { status, datasetId, error: waitError } = await waitForRun(runId)
+    // 2. Attendre (timeout étendu pour le search — plus lent que le trends)
+    setLoadingMsg('Recherche en cours sur TikTok... (1 à 2 minutes)')
+    const { status, datasetId, error: waitError } = await waitForRun(runId, { timeout: 180000 })
     if (waitError || status !== 'SUCCEEDED') {
       setError(waitError || `Recherche échouée (${status})`)
       setLoading(false)
