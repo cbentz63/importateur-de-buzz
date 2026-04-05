@@ -814,35 +814,45 @@ function TabKeywords() {
           </div>
         </div>
 
-        {/* Rechercher */}
-        <div className="mt-5 flex items-center justify-end">
-          <button
-            onClick={handleSearch}
-            disabled={!query.trim() || loading}
-            className="flex items-center gap-2 bg-primary hover:bg-primary/90 disabled:opacity-40 disabled:cursor-not-allowed text-on-primary font-body font-medium text-sm px-6 py-3 rounded-lg transition-colors"
-          >
-            {loading ? (
-              <><Loader2 size={16} className="animate-spin" /> Recherche en cours...</>
-            ) : (
-              <><Search size={16} strokeWidth={1.5} /> Rechercher</>
-            )}
-          </button>
+        {/* Rechercher + avertissement durée */}
+        <div className="mt-5 space-y-2">
+          <div className="flex items-center justify-end">
+            <button
+              onClick={handleSearch}
+              disabled={!query.trim() || loading}
+              className="flex items-center gap-2 bg-primary hover:bg-primary/90 disabled:opacity-40 disabled:cursor-not-allowed text-on-primary font-body font-medium text-sm px-6 py-3 rounded-lg transition-colors"
+            >
+              {loading ? (
+                <><Loader2 size={16} className="animate-spin" /> Recherche en cours...</>
+              ) : (
+                <><Search size={16} strokeWidth={1.5} /> Rechercher</>
+              )}
+            </button>
+          </div>
+          <p className="text-[12px] text-on-surface-variant/50 font-body text-right">
+            ℹ️ La recherche TikTok par mots-clés prend généralement 3 à 10 minutes. Vous pouvez laisser cette page ouverte.
+          </p>
         </div>
       </div>
 
-      {/* Message chargement + bouton annuler */}
+      {/* Loader avec compteur + barre indéterminée + bouton annuler */}
       {loading && (
-        <div className="mt-4 flex items-center justify-between px-2">
-          <div className="flex items-center gap-2">
-            <Loader2 size={14} className="animate-spin text-primary" />
-            <p className="text-xs text-on-surface-variant font-body">{loadingMsg}</p>
+        <div className="mt-4 space-y-2">
+          <div className="flex items-center justify-between px-2">
+            <div className="flex items-center gap-2">
+              <Loader2 size={14} className="animate-spin text-primary" />
+              <p className="text-xs text-on-surface-variant font-body">{loadingMsg}</p>
+            </div>
+            <button
+              onClick={handleCancel}
+              className="text-xs font-body font-medium text-on-surface-variant/50 hover:text-error transition-colors"
+            >
+              Annuler
+            </button>
           </div>
-          <button
-            onClick={handleCancel}
-            className="text-xs font-body font-medium text-on-surface-variant/50 hover:text-error transition-colors"
-          >
-            Annuler
-          </button>
+          <div className="h-1 bg-surface-container-high rounded-full overflow-hidden">
+            <div className="h-full bg-primary rounded-full animate-pulse" style={{ width: '100%', animation: 'indeterminate 1.5s ease-in-out infinite' }} />
+          </div>
         </div>
       )}
 
