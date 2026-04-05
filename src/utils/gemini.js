@@ -65,8 +65,8 @@ export async function runAnalysisPipeline(tiktokUrl, videoInfo, { onStep } = {})
 
   // Extraire l'URL du MP4 — chercher dans plusieurs champs possibles
   const result = items[0]
-  const videoDownloadUrl = result.downloadUrl || result.download?.url || result.videoUrl
-    || result.video?.url || result.url || result.hdplay || result.play || null
+  const videoDownloadUrl = result.fileUrl || result.downloadUrl || result.download?.url
+    || result.videoUrl || result.video?.url || result.url || null
 
   if (!videoDownloadUrl) {
     console.error('[Analyse] Champs disponibles:', Object.keys(result))
