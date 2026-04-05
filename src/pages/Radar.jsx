@@ -30,22 +30,6 @@ const MOCK_HASHTAGS = [
     sparkline: [0.4, 0.5, 0.6, 0.5, 0.7, 0.8, 0.7], color: 'strong' }),
 ]
 
-const MOCK_IMPORTED_VIDEO = {
-  account: '@isa_dance',
-  thumbnail: null,
-  views: 570000,
-  likes: 277000,
-  shares: 12000,
-  saves: 8000,
-  duration: 16,
-  daysAgo: 3,
-  score: 92,
-  hashtags: [
-    { name: '#dance', status: 'recommended' },
-    { name: '#couple', status: 'neutral' },
-    { name: '#fyp', status: 'discouraged', reason: 'DÉCONSEILLÉ — TROP GÉNÉRIQUE' },
-  ],
-}
 
 const COUNTRIES = [
   { code: 'FR', label: 'FR (France)', flag: '🇫🇷' },
@@ -895,19 +879,190 @@ function TabKeywords() {
 
 // ─── Onglet Import URL ───
 
-function TabImportUrl() {
-  const [url, setUrl] = useState('')
-  const [imported, setImported] = useState(false)
-  const [loading, setLoading] = useState(false)
-  const video = MOCK_IMPORTED_VIDEO
+const GENERIC_HASHTAGS = ['fyp', 'foryou', 'foryoupage', 'viral', 'trending', 'xyzbca', 'pourtoi', 'tiktok', 'trend', 'fypシ']
 
-  const handleImport = () => {
+function classifyHashtags(hashtags) {
+  if (!hashtags || hashtags.length === 0) return []
+
+  const tags = hashtags.map(h => {
+    const name = typeof h === 'string' ? h : (h.name || h.title || '')
+    const clean = name.replace(/^#/, '').toLowerCase()
+    const isGeneric = GENERIC_HASHTAGS.includes(clean)
+    return { name: name.startsWith('#') ? name : `#${name}`, clean, isGeneric }
+  }).filter(h => h.clean.length > 0)
+
+  // Trouver le hashtag le plus spécifique (le plus long non-générique)
+  const specific = tags.filter(t => !t.isGeneric).sort((a, b) => b.clean.length - a.clean.length)
+  const recommendedClean = specific[0]?.clean
+
+  return tags.map(t => ({
+    name: t.name,
+    clean: t.clean,
+    status: t.isGeneric ? 'generic' : t.clean === recommendedClean ? 'recommended' : 'normal',
+  }))
+}
+
+function TabImportUrl() {
+  const navigate = useNavigate()
+  const [url, setUrl] = useState('')
+  const [video, setVideo] = useState(null)
+  const [loading, setLoading] = useState(false)
+  const [loadingMsg, setLoadingMsg] = useState('')
+  const [error, setError] = useState('')
+  const [selectedTag, setSelectedTag] = useState(null)
+  const [exploring, setExploring] = useState(false)
+  const abortRef = useRef(null)
+
+  const handleImport = async () => {
     if (!url.trim()) return
+    setError('')
+    setVideo(null)
+
+    if (!hasApifyToken()) { setError('TOKEN_MISSING'); return }
+
     setLoading(true)
-    setTimeout(() => {
-      setImported(true)
+    setLoadingMsg('Import en cours... (0s)')
+
+    // 1. Lancer le TikTok Scraper en mode URL
+    const token = localStorage.getItem('apify_token')
+    let runId
+    try {
+      const body = { postURLs: [url.trim()], resultsPerPage: 1 }
+      console.log('=== BODY APIFY IMPORT URL ===', JSON.stringify(body, null, 2))
+      const res = await fetch(`https://api.apify.com/v2/acts/clockworks~tiktok-scraper/runs?token=${token}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}))
+        setError(data?.error?.message || `Erreur ${res.status}`)
+        setLoading(false)
+        return
+      }
+      const data = await res.json()
+      runId = data.data?.id
+    } catch (err) {
+      setError(`Erreur réseau — ${err.message}`)
       setLoading(false)
-    }, 1500)
+      return
+    }
+
+    // 2. Polling
+    abortRef.current = new AbortController()
+    const { status, datasetId, error: waitError } = await waitForRun(runId, {
+      interval: 5000,
+      maxAttempts: 60,
+      signal: abortRef.current.signal,
+      onProgress: (sec) => setLoadingMsg(`Import en cours... (${sec}s)`),
+    })
+    if (waitError || status !== 'SUCCEEDED') {
+      setError(waitError || `Import échoué (${status})`)
+      setLoading(false)
+      return
+    }
+
+    // 3. Récupérer
+    const { items, error: dataError } = await getDataset(datasetId)
+    if (dataError || !items || items.length === 0) {
+      setError(dataError || 'Aucune donnée retournée pour cette URL.')
+      setLoading(false)
+      return
+    }
+
+    console.log('[ImportURL] Données brutes:', JSON.stringify(items[0], null, 2).slice(0, 2000))
+
+    // 4. Mapper la vidéo
+    const v = items[0]
+    const views = Number(v.playCount ?? v.views ?? 0)
+    const likes = Number(v.diggCount ?? v.likes ?? 0)
+    const comments = Number(v.commentCount ?? v.comments ?? 0)
+    const shares = Number(v.shareCount ?? v.shares ?? 0)
+    const saves = Number(v.collectCount ?? v.saves ?? 0)
+    const followers = Number(v.authorMeta?.fans ?? 0)
+    const { total: score, details: scoreDetails } = calculatePriorityScore({ views, likes, comments, shares, saves, followers })
+
+    const rawHashtags = v.hashtags || v.challenges || []
+    const hashtags = classifyHashtags(rawHashtags)
+    const recommended = hashtags.find(h => h.status === 'recommended')
+
+    const mapped = {
+      id: v.id,
+      account: v.authorMeta?.name ? `@${v.authorMeta.name}` : 'Inconnu',
+      subtitle: v.authorMeta?.nickName || '',
+      views, likes, shares, saves, comments, followers,
+      score, scoreDetails, enriched: followers > 0,
+      thumbnail: v.videoMeta?.coverUrl || v.covers?.default || null,
+      videoUrl: v.webVideoUrl || null,
+      duration: v.videoMeta?.duration || 0,
+      createTime: v.createTime || null,
+      hashtags,
+      raw: v,
+    }
+
+    setVideo(mapped)
+    setSelectedTag(recommended?.clean || null)
+    setLoading(false)
+    setLoadingMsg('')
+  }
+
+  const handleExploreHashtag = async () => {
+    if (!selectedTag) return
+    setExploring(true)
+
+    const { runId, error: runError } = await runTikTokScraper({
+      hashtags: [selectedTag],
+      resultsPerPage: 10,
+      proxyCountryCode: 'FR',
+    })
+    if (runError) { setError(runError); setExploring(false); return }
+
+    const { status, datasetId, error: waitError } = await waitForRun(runId, { interval: 5000, maxAttempts: 60 })
+    if (waitError || status !== 'SUCCEEDED') {
+      setError(waitError || `Exploration échouée (${status})`)
+      setExploring(false)
+      return
+    }
+
+    const { items, error: dataError } = await getDataset(datasetId)
+    if (dataError || !items || items.length === 0) {
+      setError(dataError || 'Aucune vidéo trouvée.')
+      setExploring(false)
+      return
+    }
+
+    const videos = items.map((v, idx) => {
+      const views = Number(v.playCount ?? v.views ?? 0)
+      const likes = Number(v.diggCount ?? v.likes ?? 0)
+      const comments = Number(v.commentCount ?? v.comments ?? 0)
+      const shares = Number(v.shareCount ?? v.shares ?? 0)
+      const saves = Number(v.collectCount ?? v.saves ?? 0)
+      const followers = Number(v.authorMeta?.fans ?? 0)
+      const { total: score, details: scoreDetails } = calculatePriorityScore({ views, likes, comments, shares, saves, followers })
+      return {
+        id: v.id || `v-${idx}`,
+        account: v.authorMeta?.name ? `@${v.authorMeta.name}` : 'Inconnu',
+        subtitle: v.authorMeta?.nickName || '',
+        views, likes, shares, saves, comments, followers,
+        score, scoreDetails, enriched: followers > 0,
+        thumbnail: v.videoMeta?.coverUrl || v.covers?.default || null,
+        createTime: v.createTime || null,
+        videoUrl: v.webVideoUrl || null,
+        musicId: v.musicMeta?.musicId || null,
+        musicName: v.musicMeta?.musicName || null,
+        musicAuthor: v.musicMeta?.musicAuthor || null,
+        musicOriginal: v.musicMeta?.musicOriginal ?? null,
+        raw: v,
+      }
+    }).sort((a, b) => b.score - a.score)
+
+    setExploring(false)
+    navigate('/videos', { state: { videos, source: `#${selectedTag}` } })
+  }
+
+  const handleImportDirect = () => {
+    if (!video) return
+    navigate('/videos', { state: { videos: [video], source: 'Import URL', sourceType: 'import' } })
   }
 
   return (
@@ -924,7 +1079,7 @@ function TabImportUrl() {
             <input
               type="text"
               value={url}
-              onChange={(e) => setUrl(e.target.value)}
+              onChange={(e) => { setUrl(e.target.value); setError('') }}
               placeholder="Collez l'URL d'une vidéo TikTok..."
               className="flex-1 bg-transparent font-body text-sm text-on-surface placeholder:text-on-surface-variant/40 outline-none"
               onKeyDown={(e) => e.key === 'Enter' && handleImport()}
@@ -935,33 +1090,80 @@ function TabImportUrl() {
             disabled={!url.trim() || loading}
             className="bg-on-surface hover:bg-on-surface/90 disabled:opacity-40 disabled:cursor-not-allowed text-inverse-on-surface font-body font-medium text-sm px-6 py-3 rounded-lg transition-colors whitespace-nowrap"
           >
-            {loading ? 'Import...' : 'Importer'}
+            {loading ? (
+              <span className="flex items-center gap-2"><Loader2 size={14} className="animate-spin" /> Import...</span>
+            ) : 'Importer'}
           </button>
         </div>
       </div>
 
-      {/* Résultat importé */}
-      {imported && (
+      {/* Loader */}
+      {loading && (
+        <div className="mt-4 space-y-2">
+          <div className="flex items-center justify-between px-2">
+            <div className="flex items-center gap-2">
+              <Loader2 size={14} className="animate-spin text-primary" />
+              <p className="text-xs text-on-surface-variant font-body">{loadingMsg}</p>
+            </div>
+            <button onClick={() => { abortRef.current?.abort(); setLoading(false) }}
+              className="text-xs font-body font-medium text-on-surface-variant/50 hover:text-error transition-colors">
+              Annuler
+            </button>
+          </div>
+          <div className="h-1 bg-surface-container-high rounded-full overflow-hidden">
+            <div className="h-full bg-primary rounded-full" style={{ animation: 'indeterminate 1.5s ease-in-out infinite' }} />
+          </div>
+        </div>
+      )}
+
+      {/* Erreurs */}
+      {error === 'TOKEN_MISSING' && (
+        <div className="mt-4 bg-orange-50 rounded-xl p-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <AlertCircle size={16} className="text-orange-500" />
+            <p className="text-sm text-orange-800 font-body">Configurez votre clé API Apify.</p>
+          </div>
+          <button onClick={() => navigate('/settings')} className="flex items-center gap-1.5 text-sm font-body font-medium text-primary">
+            <SettingsIcon size={14} strokeWidth={1.5} /> Settings
+          </button>
+        </div>
+      )}
+      {error && error !== 'TOKEN_MISSING' && (
+        <div className="mt-4 bg-error-container rounded-xl p-4 flex items-center gap-2">
+          <AlertCircle size={16} className="text-error" />
+          <p className="text-sm text-on-error-container font-body">{error}</p>
+        </div>
+      )}
+
+      {/* ─── Résultat importé ─── */}
+      {video && !loading && (
         <div className="mt-6 bg-surface-container-lowest rounded-xl p-6 shadow-ambient">
           {/* Preview vidéo */}
           <div className="flex items-start gap-5">
-            {/* Thumbnail placeholder */}
             <div className="relative shrink-0">
-              <div className="w-28 h-40 rounded-xl bg-gradient-to-br from-on-surface/20 to-on-surface/5 flex items-center justify-center">
-                <span className="text-3xl">🎬</span>
-              </div>
-              {/* Score badge */}
+              {video.thumbnail ? (
+                <img src={video.thumbnail} alt="" className="w-28 h-40 rounded-xl object-cover bg-surface-container" />
+              ) : (
+                <div className="w-28 h-40 rounded-xl bg-gradient-to-br from-on-surface/20 to-on-surface/5 flex items-center justify-center">
+                  <span className="text-3xl">🎬</span>
+                </div>
+              )}
               <div className="absolute -top-2 -left-2">
-                <ScoreCircle score={video.score} size={36} />
+                <ScoreCircle score={video.score} size={36} details={video.scoreDetails} scoreType="priority" />
               </div>
             </div>
 
-            {/* Infos */}
             <div className="flex-1">
-              <h3 className="font-headline font-black text-lg text-on-surface tracking-tight">
-                {video.account}
-              </h3>
-              <div className="mt-1 flex items-center gap-2 text-sm text-on-surface-variant font-body">
+              <div className="flex items-center gap-2">
+                <h3 className="font-headline font-black text-lg text-on-surface tracking-tight">{video.account}</h3>
+                {video.videoUrl && (
+                  <a href={video.videoUrl} target="_blank" rel="noopener noreferrer"
+                    className="text-on-surface-variant/30 hover:text-primary transition-colors">
+                    <ExternalLink size={14} strokeWidth={1.5} />
+                  </a>
+                )}
+              </div>
+              <div className="mt-1 flex items-center gap-2 text-sm text-on-surface-variant font-body flex-wrap">
                 <span>{formatNumber(video.views)} vues</span>
                 <span className="text-on-surface-variant/30">—</span>
                 <span>{formatNumber(video.likes)} likes</span>
@@ -970,51 +1172,64 @@ function TabImportUrl() {
                 <span className="text-on-surface-variant/30">—</span>
                 <span>{formatNumber(video.saves)} saves</span>
               </div>
-              <p className="mt-1 text-xs text-on-surface-variant/50 font-body">
-                {video.duration}s | IL Y A {video.daysAgo} JOURS
-              </p>
+              {video.duration > 0 && (
+                <p className="mt-1 text-xs text-on-surface-variant/50 font-body">{video.duration}s</p>
+              )}
             </div>
           </div>
 
-          {/* Hashtags */}
-          <div className="mt-6">
-            <h4 className="text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-widest mb-3">
-              Explorer un hashtag de cette vidéo
-            </h4>
-            <div className="flex items-center gap-3">
-              {video.hashtags.map((h) => (
-                <div
-                  key={h.name}
-                  className={`px-4 py-3 rounded-xl font-body text-sm font-medium cursor-pointer transition-colors ${
-                    h.status === 'recommended'
-                      ? 'bg-surface-container-lowest shadow-ambient text-on-surface'
-                      : h.status === 'discouraged'
-                      ? 'bg-surface-container-lowest shadow-ambient text-on-surface'
-                      : 'bg-surface-container-lowest shadow-ambient text-on-surface'
-                  }`}
-                >
-                  <span className="font-semibold">{h.name}</span>
-                  {h.status === 'recommended' && (
-                    <p className="text-[10px] font-semibold text-green-600 mt-1 uppercase">
-                      Recommandé
-                    </p>
-                  )}
-                  {h.status === 'discouraged' && (
-                    <p className="text-[10px] font-semibold text-red-500 mt-1 uppercase">
-                      {h.reason}
-                    </p>
-                  )}
-                </div>
-              ))}
+          {/* Hashtags classifiés */}
+          {video.hashtags.length > 0 && (
+            <div className="mt-6">
+              <h4 className="text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-widest mb-3">
+                Explorer un hashtag de cette vidéo
+              </h4>
+              <div className="flex items-center gap-2 flex-wrap">
+                {video.hashtags.map((h) => (
+                  <button
+                    key={h.name}
+                    onClick={() => h.status !== 'generic' && setSelectedTag(h.clean)}
+                    disabled={h.status === 'generic'}
+                    className={`px-3 py-2 rounded-xl font-body text-sm transition-all ${
+                      h.status === 'generic'
+                        ? 'bg-surface-container-high text-on-surface-variant/40 cursor-not-allowed'
+                        : selectedTag === h.clean
+                        ? 'bg-primary text-on-primary shadow-ambient'
+                        : h.status === 'recommended'
+                        ? 'bg-green-50 text-green-800 hover:bg-green-100'
+                        : 'bg-surface-container-lowest shadow-ambient text-on-surface hover:bg-surface-container'
+                    }`}
+                  >
+                    <span className="font-semibold">{h.name}</span>
+                    {h.status === 'recommended' && selectedTag !== h.clean && (
+                      <span className="ml-1.5 text-[9px] font-bold text-green-600 uppercase">Recommandé</span>
+                    )}
+                    {h.status === 'generic' && (
+                      <span className="ml-1.5 text-[9px] text-on-surface-variant/40">Générique</span>
+                    )}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Actions */}
           <div className="mt-6 flex items-center gap-3">
-            <button className="bg-primary hover:bg-primary/90 text-on-primary font-body font-medium text-sm px-5 py-2.5 rounded-lg transition-colors">
-              Explorer {video.hashtags[0]?.name}
+            <button
+              onClick={handleExploreHashtag}
+              disabled={!selectedTag || exploring}
+              className="bg-primary hover:bg-primary/90 disabled:opacity-40 text-on-primary font-body font-medium text-sm px-5 py-2.5 rounded-lg transition-colors flex items-center gap-2"
+            >
+              {exploring ? (
+                <><Loader2 size={14} className="animate-spin" /> Exploration...</>
+              ) : (
+                <>Explorer {selectedTag ? `#${selectedTag}` : '...'}</>
+              )}
             </button>
-            <button className="px-5 py-2.5 rounded-lg text-sm font-body font-medium text-on-surface-variant bg-surface-container hover:bg-surface-container-high transition-colors">
+            <button
+              onClick={handleImportDirect}
+              className="px-5 py-2.5 rounded-lg text-sm font-body font-medium text-on-surface-variant bg-surface-container hover:bg-surface-container-high transition-colors"
+            >
               Importer sans explorer
             </button>
           </div>
