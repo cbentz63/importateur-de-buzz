@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import HelpButton from '../components/HelpButton'
 import Sparkline from '../components/Sparkline'
 import ScoreCircle from '../components/ScoreCircle'
-import { hasApifyToken, runTrendsScraper, waitForRun, getDataset, estimateTrendsCost } from '../utils/apify'
+import { hasApifyToken, runTrendsScraper, waitForRun, getDataset } from '../utils/apify'
 import { calculateTrendScore, getSparklineColor, extractSparkline } from '../utils/scoring'
 import { getSupabase } from '../lib/supabase'
 
@@ -131,18 +131,26 @@ function TabHashtags() {
     }
 
     // 4. Mapper et scorer les résultats
-    const mapped = items
-      .filter(item => item.name || item.title)
+    // Les données Apify peuvent être dans items directement ou dans items[0].hashtags
+    let rawItems = items
+    if (items.length === 1 && Array.isArray(items[0]?.hashtags)) {
+      rawItems = items[0].hashtags
+    } else if (items.length === 1 && Array.isArray(items[0]?.data)) {
+      rawItems = items[0].data
+    }
+
+    const mapped = rawItems
+      .filter(item => item.name || item.title || item.hashtag)
       .map((item, i) => {
         const trend = {
           rank: item.rank || i + 1,
-          rankDiff: item.rankDiff || 0,
-          markedAsNew: item.markedAsNew || false,
-          viewCount: item.viewCount || item.views || 0,
-          videoCount: item.videoCount || item.posts || 0,
-          trendingHistogram: item.trendingHistogram || item.histogram || [],
+          rankDiff: item.rankDiff ?? item.rank_diff ?? 0,
+          markedAsNew: item.markedAsNew ?? item.isNew ?? item.marked_as_new ?? false,
+          viewCount: item.viewCount ?? item.views ?? item.view_count ?? 0,
+          videoCount: item.videoCount ?? item.posts ?? item.video_count ?? 0,
+          trendingHistogram: item.trendingHistogram || item.histogram || item.trending_histogram || [],
         }
-        const name = item.name || item.title || ''
+        const name = item.name || item.title || item.hashtag || ''
         const { total: score, details: scoreDetails } = calculateTrendScore(trend)
         const viewsPerVideo = trend.videoCount > 0 ? Math.round(trend.viewCount / trend.videoCount) : 0
         return {
@@ -262,9 +270,6 @@ function TabHashtags() {
             ) : 'Scanner les trends'}
           </button>
         </div>
-        <p className="mt-3 text-xs text-on-surface-variant/50 font-body">
-          💳 Coût estimé : ~${estimateTrendsCost(parseInt(count))}
-        </p>
       </div>
 
       {/* Message de chargement */}
@@ -499,10 +504,7 @@ function TabKeywords() {
         </div>
 
         {/* Rechercher */}
-        <div className="mt-5 flex items-center justify-between">
-          <p className="text-xs text-on-surface-variant/50 font-body">
-            💳 Coût estimé : ~$0.05
-          </p>
+        <div className="mt-5 flex items-center justify-end">
           <button
             onClick={handleSearch}
             disabled={!query.trim()}
@@ -591,9 +593,6 @@ function TabImportUrl() {
             {loading ? 'Import...' : 'Importer'}
           </button>
         </div>
-        <p className="mt-3 text-xs text-on-surface-variant/50 font-body">
-          💳 Coût estimé : ~$0.01
-        </p>
       </div>
 
       {/* Résultat importé */}
