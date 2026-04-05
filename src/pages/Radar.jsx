@@ -11,11 +11,31 @@ import { getSupabase } from '../lib/supabase'
 // ─── Données mockées ───
 
 const MOCK_HASHTAGS = [
-  { rank: 1, name: '#fruitstory', score: 87, sparkline: [0.2, 0.3, 0.5, 0.4, 0.7, 0.9, 1.0], color: 'strong' },
-  { rank: 2, name: '#dailyhacks', score: 52, sparkline: [0.3, 0.4, 0.3, 0.5, 0.6, 0.5, 0.7], color: 'normal' },
-  { rank: 3, name: '#techreview', score: 30, sparkline: [0.6, 0.5, 0.4, 0.3, 0.4, 0.3, 0.2], color: 'fading' },
-  { rank: 4, name: '#slowliving', score: 92, sparkline: [0.1, 0.2, 0.4, 0.5, 0.8, 0.9, 1.0], color: 'spike' },
-  { rank: 5, name: '#traveldiaries', score: 68, sparkline: [0.4, 0.5, 0.6, 0.5, 0.7, 0.8, 0.7], color: 'strong' },
+  { rank: 1, name: '#fruitstory', score: 87, scoreDetails: [
+    { label: 'Rang', score: 15, max: 15, rawValue: '#1' }, { label: 'Momentum', score: 20, max: 25, rawValue: '+8 places' },
+    { label: 'Fraîcheur', score: 20, max: 20, rawValue: 'Nouveau' }, { label: 'Volume', score: 12, max: 15, rawValue: '120M vues' },
+    { label: 'Qualité', score: 20, max: 25, rawValue: '600K vues/vidéo' },
+  ], sparkline: [0.2, 0.3, 0.5, 0.4, 0.7, 0.9, 1.0], color: 'strong' },
+  { rank: 2, name: '#dailyhacks', score: 52, scoreDetails: [
+    { label: 'Rang', score: 12, max: 15, rawValue: '#2' }, { label: 'Momentum', score: 10, max: 25, rawValue: '+1 place' },
+    { label: 'Fraîcheur', score: 8, max: 20, rawValue: 'Existant' }, { label: 'Volume', score: 9, max: 15, rawValue: '45M vues' },
+    { label: 'Qualité', score: 13, max: 25, rawValue: '150K vues/vidéo' },
+  ], sparkline: [0.3, 0.4, 0.3, 0.5, 0.6, 0.5, 0.7], color: 'normal' },
+  { rank: 3, name: '#techreview', score: 30, scoreDetails: [
+    { label: 'Rang', score: 8, max: 15, rawValue: '#3' }, { label: 'Momentum', score: 2, max: 25, rawValue: '-3 places' },
+    { label: 'Fraîcheur', score: 4, max: 20, rawValue: 'Existant' }, { label: 'Volume', score: 6, max: 15, rawValue: '5M vues' },
+    { label: 'Qualité', score: 10, max: 25, rawValue: '25K vues/vidéo' },
+  ], sparkline: [0.6, 0.5, 0.4, 0.3, 0.4, 0.3, 0.2], color: 'fading' },
+  { rank: 4, name: '#slowliving', score: 92, scoreDetails: [
+    { label: 'Rang', score: 12, max: 15, rawValue: '#4' }, { label: 'Momentum', score: 25, max: 25, rawValue: '+15 places' },
+    { label: 'Fraîcheur', score: 20, max: 20, rawValue: 'Nouveau' }, { label: 'Volume', score: 15, max: 15, rawValue: '2B vues' },
+    { label: 'Qualité', score: 20, max: 25, rawValue: '800K vues/vidéo' },
+  ], sparkline: [0.1, 0.2, 0.4, 0.5, 0.8, 0.9, 1.0], color: 'spike' },
+  { rank: 5, name: '#traveldiaries', score: 68, scoreDetails: [
+    { label: 'Rang', score: 8, max: 15, rawValue: '#5' }, { label: 'Momentum', score: 15, max: 25, rawValue: '+3 places' },
+    { label: 'Fraîcheur', score: 14, max: 20, rawValue: 'Existant' }, { label: 'Volume', score: 12, max: 15, rawValue: '200M vues' },
+    { label: 'Qualité', score: 19, max: 25, rawValue: '400K vues/vidéo' },
+  ], sparkline: [0.4, 0.5, 0.6, 0.5, 0.7, 0.8, 0.7], color: 'strong' },
 ]
 
 const MOCK_IMPORTED_VIDEO = {
@@ -131,10 +151,12 @@ function TabHashtags() {
           trendingHistogram: item.trendingHistogram || item.histogram || [],
         }
         const name = item.name || item.title || ''
+        const { total: score, details: scoreDetails } = calculateTrendScore(trend)
         return {
           rank: trend.rank,
           name: name.startsWith('#') ? name : `#${name}`,
-          score: calculateTrendScore(trend),
+          score,
+          scoreDetails,
           sparkline: extractSparkline(trend.trendingHistogram),
           color: getSparklineColor(trend.trendingHistogram),
           raw: item,
@@ -318,7 +340,7 @@ function TabHashtags() {
                   <Sparkline data={tag.sparkline} color={tag.color} />
                 </div>
                 <div className="flex justify-center">
-                  <ScoreCircle score={tag.score} />
+                  <ScoreCircle score={tag.score} details={tag.scoreDetails} scoreType="trend" />
                 </div>
                 <div className="flex justify-end">
                   <button className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-body font-medium text-on-surface-variant bg-surface-container hover:bg-surface-container-high transition-colors">

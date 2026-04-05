@@ -2,65 +2,36 @@ import { useNavigate } from 'react-router-dom'
 import { Clock, Music, ArrowRight } from 'lucide-react'
 import HelpButton from '../components/HelpButton'
 import ScoreCircle from '../components/ScoreCircle'
+import { calculatePriorityScore } from '../utils/scoring'
 
 // ─── Données mockées ───
 
+function mockWithScore(v) {
+  const { total, details } = calculatePriorityScore(v)
+  return { ...v, score: total, scoreDetails: details }
+}
+
 const MOCK_VIDEOS = [
-  {
-    id: '1',
-    account: '@isa_dance',
-    subtitle: 'Art Dancer',
-    views: 570000,
-    likes: 277000,
-    shares: 12000,
-    saves: 8200,
-    score: 92,
-    enriched: true,
-  },
-  {
-    id: '2',
-    account: '@fruit_master',
-    subtitle: 'Pro Creator',
-    views: 320000,
-    likes: 150000,
-    shares: 8000,
-    saves: 5500,
-    score: 85,
-    enriched: true,
-  },
-  {
-    id: '3',
-    account: '@tikdance_fr',
-    subtitle: 'Rising Talent',
-    views: 180000,
-    likes: 45000,
-    shares: 3000,
-    saves: 2800,
-    score: 67,
-    enriched: false,
-  },
-  {
-    id: '4',
-    account: '@viral_recipes',
-    subtitle: 'Foodie Hub',
-    views: 95000,
-    likes: 22000,
-    shares: 1500,
-    saves: 600,
-    score: 53,
-    enriched: true,
-  },
-  {
-    id: '5',
-    account: '@random_user',
-    subtitle: 'Personal Account',
-    views: 25000,
-    likes: 5000,
-    shares: 200,
-    saves: 150,
-    score: 28,
-    enriched: true,
-  },
+  mockWithScore({
+    id: '1', account: '@isa_dance', subtitle: 'Art Dancer',
+    views: 570000, likes: 277000, shares: 12000, saves: 8200, followers: 50000, enriched: true,
+  }),
+  mockWithScore({
+    id: '2', account: '@fruit_master', subtitle: 'Pro Creator',
+    views: 320000, likes: 150000, shares: 8000, saves: 5500, followers: 120000, enriched: true,
+  }),
+  mockWithScore({
+    id: '3', account: '@tikdance_fr', subtitle: 'Rising Talent',
+    views: 180000, likes: 45000, shares: 3000, saves: 2800, followers: 0, enriched: false,
+  }),
+  mockWithScore({
+    id: '4', account: '@viral_recipes', subtitle: 'Foodie Hub',
+    views: 95000, likes: 22000, shares: 1500, saves: 600, followers: 80000, enriched: true,
+  }),
+  mockWithScore({
+    id: '5', account: '@random_user', subtitle: 'Personal Account',
+    views: 25000, likes: 5000, shares: 200, saves: 150, followers: 15000, enriched: true,
+  }),
 ]
 
 const MOCK_SOUNDS = [
@@ -171,7 +142,7 @@ export default function Videos() {
 
             {/* Score */}
             <div className="flex justify-center">
-              <ScoreCircle score={video.score} size={38} />
+              <ScoreCircle score={video.score} size={38} details={video.scoreDetails} scoreType="priority" />
               {!video.enriched && (
                 <span className="text-xs text-on-surface-variant/40 ml-0.5 self-end">~</span>
               )}
