@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { Music, ArrowRight, Video, Mic, MusicIcon } from 'lucide-react'
+import { Music, ArrowRight, Video, ExternalLink } from 'lucide-react'
 import HelpButton from '../components/HelpButton'
 import ScoreCircle from '../components/ScoreCircle'
 import { calculatePriorityScore } from '../utils/scoring'
@@ -186,12 +186,24 @@ export default function Videos() {
                 <Video size={16} strokeWidth={1.5} className="text-on-surface-variant/30" />
               </div>
 
-              {/* Compte + badge vélocité */}
+              {/* Compte + lien TikTok + badge vélocité */}
               <div className="min-w-0">
-                <p className="font-body font-medium text-sm text-on-surface truncate">{video.account}</p>
+                <div className="flex items-center gap-1.5">
+                  <p className="font-body font-medium text-sm text-on-surface truncate">{video.account}</p>
+                  {(video.videoUrl || video.raw?.webVideoUrl || video.raw?.url) && (
+                    <a
+                      href={video.videoUrl || video.raw?.webVideoUrl || video.raw?.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-on-surface-variant/30 hover:text-primary transition-colors shrink-0"
+                      title="Voir sur TikTok"
+                    >
+                      <ExternalLink size={11} strokeWidth={1.5} />
+                    </a>
+                  )}
+                </div>
                 <div className="flex items-center gap-1.5 mt-0.5">
                   {video.subtitle && <p className="font-body text-xs text-on-surface-variant/60 truncate">{video.subtitle}</p>}
-                  {/* ─── 5. Badge vélocité ─── */}
                   {vBadge && (
                     <span className={`${vBadge.cls} text-[8px] font-body font-bold px-1.5 py-0.5 rounded-full uppercase whitespace-nowrap`}>
                       {vBadge.emoji} {vBadge.label}

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Search, RefreshCw, Link2, ArrowRight, Eye, Heart, Share2, Bookmark, AlertCircle, Loader2, Settings as SettingsIcon, TrendingUp, TrendingDown, Minus } from 'lucide-react'
+import { Search, RefreshCw, Link2, ArrowRight, Eye, Heart, Share2, Bookmark, AlertCircle, Loader2, Settings as SettingsIcon, TrendingUp, TrendingDown, Minus, ExternalLink } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import HelpButton from '../components/HelpButton'
 import Sparkline from '../components/Sparkline'
@@ -481,10 +481,21 @@ function TabHashtags() {
                     #{tag.rank}
                   </span>
 
-                  {/* Hashtag */}
-                  <span className="font-headline font-black text-base text-on-surface tracking-tight truncate">
-                    {tag.name}
-                  </span>
+                  {/* Hashtag + lien TikTok */}
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="font-headline font-black text-base text-on-surface tracking-tight truncate">
+                      {tag.name}
+                    </span>
+                    <a
+                      href={`https://www.tiktok.com/tag/${encodeURIComponent(tag.name.replace(/^#/, ''))}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-on-surface-variant/30 hover:text-primary transition-colors shrink-0"
+                      title="Voir sur TikTok"
+                    >
+                      <ExternalLink size={12} strokeWidth={1.5} />
+                    </a>
+                  </div>
 
                   {/* Vues */}
                   <span className={`text-sm font-body text-right ${
