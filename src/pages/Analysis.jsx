@@ -122,12 +122,23 @@ export default function Analysis() {
 
   const startAnalysis = async () => {
     const tiktokUrl = video.videoUrl || video.raw?.webVideoUrl
-    if (!tiktokUrl) { setError('URL TikTok introuvable.'); return }
+    if (!tiktokUrl) { setError('URL TikTok introuvable. Cette vidéo n\'a pas de lien TikTok.'); return }
 
     setAnalyzing(true)
     setError('')
 
-    const result = await runAnalysisPipeline(tiktokUrl, {
+    const videoInfoPayload = {
+      account: video.account,
+      views: video.views,
+      likes: video.likes,
+      shares: video.shares,
+      saves: video.saves,
+      score: video.score,
+      coverUrl: video.thumbnail,
+      webVideoUrl: tiktokUrl,
+    }
+
+    const result = await runAnalysisPipeline(tiktokUrl, videoInfoPayload, {
       onStep: (s) => setStep(s),
     })
 

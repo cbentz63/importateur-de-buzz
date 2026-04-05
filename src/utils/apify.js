@@ -179,6 +179,37 @@ export async function getDataset(datasetId) {
 }
 
 /**
+ * Lance le TikTok Video Downloader (dltik/tiktok-video-downloader) en mode async.
+ * Retourne { runId, error }
+ */
+export async function runVideoDownloader(tiktokUrl) {
+  const token = getApifyToken()
+  if (!token) return { runId: null, error: 'Token Apify non configuré.' }
+
+  try {
+    const body = { url: tiktokUrl, output: 'mp4' }
+    console.log('=== BODY APIFY DOWNLOAD ===', JSON.stringify(body, null, 2))
+
+    const res = await fetch(`${APIFY_BASE}/acts/dltik~tiktok-video-downloader/runs?token=${token}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}))
+      console.log('[Apify Download] Erreur:', JSON.stringify(data, null, 2))
+      return { runId: null, error: data?.error?.message || `Erreur ${res.status}` }
+    }
+
+    const data = await res.json()
+    return { runId: data.data?.id, error: null }
+  } catch (err) {
+    return { runId: null, error: `Erreur réseau — ${err.message}` }
+  }
+}
+
+/**
  * Calcule le coût estimé d'un scan trends.
  */
 export function estimateTrendsCost(count) {
