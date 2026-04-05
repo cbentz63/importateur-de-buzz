@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import { Download, Rocket, Eye, Loader2, CheckCircle2, XCircle, ChevronDown, ChevronRight, Copy, Check, Sparkles, ExternalLink } from 'lucide-react'
 import ScoreCircle from '../components/ScoreCircle'
 import { runAnalysisPipeline } from '../utils/gemini'
+import { getLabel, getIcon, getSectionOrder, META_KEYS } from '../config/label-mappings'
 
 function formatNumber(n) {
   if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M'
@@ -10,12 +11,12 @@ function formatNumber(n) {
   return String(n)
 }
 
-// ─── Badge de confiance ───
+// ─── Badge de confiance (dark mode) ───
 function ConfidenceBadge({ confidence }) {
   if (!confidence) return null
-  if (confidence === 'high') return <span className="text-green-600 text-xs" title="Confiance élevée">✅</span>
-  if (confidence === 'medium') return <span className="bg-orange-100 text-orange-700 text-[9px] font-body font-bold px-1.5 py-0.5 rounded-full">⚠️ Estimation</span>
-  if (confidence === 'low') return <span className="bg-red-100 text-red-700 text-[9px] font-body font-bold px-1.5 py-0.5 rounded-full">🔍 À vérifier</span>
+  if (confidence === 'high') return <span className="bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded-full px-2.5 py-0.5 text-xs font-rp font-medium" title="L'IA est très confiante dans cette analyse">✅ Fiable</span>
+  if (confidence === 'medium') return <span className="bg-amber-500/20 text-amber-400 border border-amber-500/30 rounded-full px-2.5 py-0.5 text-xs font-rp font-medium" title="Analyse probable, à vérifier manuellement">⚠️ Probable</span>
+  if (confidence === 'low') return <span className="bg-red-500/20 text-red-400 border border-red-500/30 rounded-full px-2.5 py-0.5 text-xs font-rp font-medium" title="Analyse incertaine, données insuffisantes">🔍 Incertain</span>
   return null
 }
 
@@ -43,93 +44,95 @@ function AnalysisStepper({ step }) {
   )
 }
 
-// ─── Section collapsible ───
-function Section({ title, confidence, children, defaultOpen = false }) {
+// ─── Section collapsible (dark mode) ───
+function Section({ title, icon, confidence, children, defaultOpen = false }) {
   const [open, setOpen] = useState(defaultOpen)
   return (
-    <div className="bg-surface-container-lowest rounded-xl shadow-ambient overflow-hidden">
-      <button onClick={() => setOpen(!open)} className="w-full flex items-center justify-between px-6 py-4 hover:bg-surface-container/20 transition-colors">
-        <div className="flex items-center gap-2">
-          <h3 className="font-headline font-black text-sm text-on-surface tracking-tight">{title}</h3>
+    <div className="bg-rp-bg2 rounded-2xl border border-rp-border overflow-hidden shadow-rp animate-fade-in-up hover:border-rp-border-active transition-colors duration-200">
+      <button onClick={() => setOpen(!open)} className="w-full flex items-center justify-between px-6 py-4 hover:bg-rp-bg3/50 transition-colors">
+        <div className="flex items-center gap-2.5">
+          {icon && <span className="text-base">{icon}</span>}
+          <h3 className="font-rp font-bold text-sm text-rp-text tracking-tight">{title}</h3>
           <ConfidenceBadge confidence={confidence} />
         </div>
-        {open ? <ChevronDown size={18} className="text-on-surface-variant/50" /> : <ChevronRight size={18} className="text-on-surface-variant/50" />}
+        {open ? <ChevronDown size={18} className="text-rp-muted" /> : <ChevronRight size={18} className="text-rp-muted" />}
       </button>
-      {open && <div className="px-6 pb-5">{children}</div>}
+      {open && <div className="px-6 pb-5 border-t border-rp-border">{children}</div>}
     </div>
   )
 }
 
-// ─── Bloc code copiable ───
-function CopyBlock({ text }) {
+// ─── Bloc code copiable (dark mode) ───
+function CopyBlock({ text, label }) {
   const [copied, setCopied] = useState(false)
   return (
-    <div className="relative bg-surface-container-highest/50 rounded-lg p-3 mt-2">
-      <pre className="text-xs font-body text-on-surface whitespace-pre-wrap break-words">{text}</pre>
+    <div className="relative bg-rp-bg3 rounded-xl p-4 mt-2 border border-rp-border">
+      {label && <p className="text-[10px] font-rp font-semibold text-rp-muted uppercase tracking-wider mb-2">{label}</p>}
+      <pre className="text-xs font-rp-mono text-rp-text2 whitespace-pre-wrap break-words leading-relaxed">{text}</pre>
       <button onClick={() => { navigator.clipboard.writeText(text).catch(() => {}); setCopied(true); setTimeout(() => setCopied(false), 2000) }}
-        className="absolute top-2 right-2 text-on-surface-variant/30 hover:text-primary transition-colors">
-        {copied ? <Check size={14} className="text-green-600" /> : <Copy size={14} />}
+        className="absolute top-3 right-3 text-rp-muted hover:text-rp-accent transition-colors">
+        {copied ? <Check size={14} className="text-rp-success" /> : <Copy size={14} />}
       </button>
     </div>
   )
 }
 
-// ─── Rendu Markdown ───
+// ─── Rendu Markdown (dark mode) ───
 function RenderMarkdown({ text }) {
   if (!text) return null
   const html = text
-    .replace(/^# (.+)$/gm, '<h1 class="font-headline font-black text-2xl text-on-surface tracking-tight mt-4 mb-3">$1</h1>')
-    .replace(/^## (.+)$/gm, '<h2 class="font-headline font-black text-lg text-on-surface tracking-tight mt-6 mb-2">$1</h2>')
-    .replace(/^### (.+)$/gm, '<h3 class="font-body font-semibold text-base text-on-surface mt-4 mb-1">$1</h3>')
-    .replace(/`([^`]+)`/g, '<code class="bg-surface-container-high/50 text-on-surface px-1.5 py-0.5 rounded text-xs font-mono">$1</code>')
-    .replace(/\*\*(.+?)\*\*/g, '<strong class="text-on-surface font-semibold">$1</strong>')
+    .replace(/^# (.+)$/gm, '<h1 class="font-bold text-2xl tracking-tight mt-4 mb-3" style="color:var(--text-primary)">$1</h1>')
+    .replace(/^## (.+)$/gm, '<h2 class="font-bold text-lg tracking-tight mt-6 mb-2" style="color:var(--text-primary)">$1</h2>')
+    .replace(/^### (.+)$/gm, '<h3 class="font-semibold text-base mt-4 mb-1" style="color:var(--text-primary)">$1</h3>')
+    .replace(/`([^`]+)`/g, '<code class="px-1.5 py-0.5 rounded text-xs" style="background:var(--bg-tertiary);color:var(--accent-cyan)">$1</code>')
+    .replace(/\*\*(.+?)\*\*/g, '<strong style="color:var(--text-primary);font-weight:600">$1</strong>')
     .replace(/^- (.+)$/gm, '<li class="ml-4 mb-1">$1</li>')
-    .replace(/^(\d+)\. (.+)$/gm, '<li class="ml-4 mb-1"><strong class="text-on-surface">$1.</strong> $2</li>')
-    .replace(/✅/g, '<span class="text-green-600">✅</span>')
-    .replace(/❌/g, '<span class="text-red-500">❌</span>')
+    .replace(/^(\d+)\. (.+)$/gm, '<li class="ml-4 mb-1"><strong style="color:var(--text-primary)">$1.</strong> $2</li>')
+    .replace(/✅/g, '<span style="color:var(--accent-success)">✅</span>')
+    .replace(/❌/g, '<span style="color:var(--accent-danger)">❌</span>')
     .replace(/\n/g, '<br />')
-  return <div className="font-body text-sm text-on-surface-variant leading-relaxed [&_h1]:text-on-surface [&_h2]:text-on-surface [&_strong]:text-on-surface" dangerouslySetInnerHTML={{ __html: html }} />
+  return <div className="font-rp text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }} dangerouslySetInnerHTML={{ __html: html }} />
 }
 
-// ─── Rendu intelligent d'une valeur quelconque ───
-function RenderValue({ value, depth = 0 }) {
-  if (value === null || value === undefined) return <span className="text-on-surface-variant/40">—</span>
-  if (typeof value === 'boolean') return <span className={value ? 'text-green-600' : 'text-on-surface-variant/50'}>{value ? 'Oui' : 'Non'}</span>
-  if (typeof value === 'number') return <span className="font-medium">{value}</span>
+// ─── Rendu intelligent d'une valeur quelconque (dark mode) ───
+function RenderValue({ value }) {
+  if (value === null || value === undefined) return <span className="text-rp-muted">—</span>
+  if (typeof value === 'boolean') return <span className={value ? 'text-rp-success' : 'text-rp-muted'}>{value ? 'Oui' : 'Non'}</span>
+  if (typeof value === 'number') return <span className="font-rp-mono font-medium text-rp-cyan">{value}</span>
   if (typeof value === 'string') {
-    if (value.length > 200) return <p className="text-on-surface-variant leading-relaxed">{value}</p>
-    return <span>{value}</span>
+    if (value.length > 200) return <p className="text-rp-text2 leading-relaxed">{value}</p>
+    return <span className="text-rp-text">{value}</span>
   }
   if (Array.isArray(value)) {
-    if (value.length === 0) return <span className="text-on-surface-variant/40">Aucun</span>
-    if (typeof value[0] === 'string') return <ul className="space-y-0.5">{value.map((v, i) => <li key={i}>• {v}</li>)}</ul>
+    if (value.length === 0) return <span className="text-rp-muted">Aucun</span>
+    if (typeof value[0] === 'string') return <ul className="space-y-0.5 text-rp-text2">{value.map((v, i) => <li key={i}>• {v}</li>)}</ul>
     if (typeof value[0] === 'object') {
       return (
         <div className="space-y-2 mt-1">
           {value.map((item, i) => (
-            <div key={i} className="bg-surface-container/50 rounded-lg p-3">
+            <div key={i} className="bg-rp-bg3/50 rounded-xl p-4 border border-rp-border">
               <RenderObject data={item} />
             </div>
           ))}
         </div>
       )
     }
-    return <span>{value.join(', ')}</span>
+    return <span className="text-rp-text2">{value.join(', ')}</span>
   }
   if (typeof value === 'object') return <RenderObject data={value} />
-  return <span>{String(value)}</span>
+  return <span className="text-rp-text">{String(value)}</span>
 }
 
 function RenderObject({ data }) {
   if (!data || typeof data !== 'object') return null
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-2">
       {Object.entries(data).filter(([k]) => k !== 'confidence').map(([key, val]) => (
         <div key={key}>
-          <span className="text-[10px] font-body text-on-surface-variant/60 uppercase tracking-wider">{key.replace(/_/g, ' ').replace(/ (fr|en)$/, '')}</span>
-          <div className="font-body text-sm text-on-surface mt-0.5">
+          <span className="text-[10px] font-rp font-semibold text-rp-muted uppercase tracking-wider">{getLabel(key)}</span>
+          <div className="font-rp text-sm mt-0.5">
             {typeof val === 'string' && val.length > 100 ? (
-              <p className="text-on-surface-variant leading-relaxed">{val}</p>
+              <p className="text-rp-text2 leading-relaxed">{val}</p>
             ) : typeof val === 'string' && (key.includes('prompt') || key.includes('dna')) ? (
               <CopyBlock text={val} />
             ) : (
@@ -142,44 +145,7 @@ function RenderObject({ data }) {
   )
 }
 
-// ─── Labels de section lisibles ───
-const SECTION_LABELS = {
-  overview: 'Vue d\'ensemble',
-  video_overview: 'Vue d\'ensemble',
-  hook_analysis: 'Analyse du Hook',
-  hook: 'Analyse du Hook',
-  narrative_structure: 'Structure narrative',
-  narrative: 'Structure narrative',
-  characters: 'Personnages',
-  character_analysis: 'Analyse des personnages',
-  character_bible: 'Personnages',
-  scenes: 'Scènes',
-  scene_breakdown: 'Découpage des scènes',
-  visual_composition: 'Composition visuelle',
-  shot_breakdown: 'Plans',
-  shots: 'Plans',
-  shot_list: 'Plans',
-  audio_direction: 'Direction audio',
-  audio_analysis: 'Audio',
-  rhythm_editing: 'Rythme & Montage',
-  editing_rhythm: 'Rythme & Montage',
-  editing_rhythm_en: 'Rythme & Montage',
-  retention_mechanics: 'Rétention',
-  retention: 'Rétention',
-  engagement_levers: 'Engagement',
-  engagement_drivers: 'Engagement',
-  clone_strategy: 'Stratégie de recréation',
-  cloning_strategy: 'Stratégie de recréation',
-  quality_uncertainties: 'Qualité & incertitudes',
-  quality: 'Qualité & incertitudes',
-  creator_intent: 'Intention du créateur',
-  brand_adaptation: 'Adaptation marque',
-  smart_clone_concept: 'Concept de recréation intelligente',
-  faithful_clone_blueprint: 'Blueprint de recréation fidèle',
-}
-
-// Clés à ignorer dans le rapport (métadonnées, pas des sections)
-const META_KEYS = ['video_id', 'analysis_date', 'video_length_sec', 'number_of_scenes', 'number_of_shots', 'sections_requiring_human_review', 'editing_rhythm_confidence']
+// Labels et META_KEYS importés depuis label-mappings.js
 
 export default function Analysis() {
   const navigate = useNavigate()
@@ -233,7 +199,7 @@ export default function Analysis() {
     if (META_KEYS.includes(key)) { metaData[key] = val; continue }
     if (val === null || val === undefined) continue
     if (typeof val === 'string' && key.endsWith('_confidence')) { continue } // confiance traitée avec sa section
-    sections.push({ key, label: SECTION_LABELS[key] || key.replace(/_/g, ' '), data: val, confidence: typeof val === 'object' && !Array.isArray(val) ? val.confidence : a[`${key}_confidence`] })
+    sections.push({ key, label: getLabel(key), icon: getIcon(key), order: getSectionOrder(key), data: val, confidence: typeof val === 'object' && !Array.isArray(val) ? val.confidence : a[`${key}_confidence`] })
   }
   const clipPrompts = cloning?.cloning_prompts || cloning?.clips || null
   const brandAdapt = cloning?.brand_adaptation || null
@@ -327,64 +293,64 @@ export default function Analysis() {
 
           {/* ─── Onglet 1 : Autopsie du Buzz ─── */}
           {activeTab === 'autopsy' && (
-            <div className="space-y-4">
+            <div className="report-dark rounded-2xl p-6 space-y-4">
               {summary ? (
-                <div className="bg-surface-container-lowest rounded-xl p-8 shadow-ambient">
+                <div className="bg-rp-bg2 rounded-2xl p-8 border border-rp-border">
                   <div className="flex items-center justify-between mb-6">
-                    <h2 className="font-headline font-black text-xl text-on-surface tracking-tight">Autopsie du Buzz</h2>
-                    <span className="flex items-center gap-1.5 bg-primary/10 text-primary text-[10px] font-body font-semibold px-3 py-1.5 rounded-full uppercase tracking-wider"><Sparkles size={12} /> Résumé IA</span>
+                    <h2 className="font-rp font-bold text-xl text-rp-text tracking-tight">Autopsie du Buzz</h2>
+                    <span className="flex items-center gap-1.5 bg-rp-accent/20 text-rp-accent text-[10px] font-rp font-semibold px-3 py-1.5 rounded-full uppercase tracking-wider"><Sparkles size={12} /> Résumé IA</span>
                   </div>
                   <RenderMarkdown text={summary} />
                 </div>
               ) : (
-                <div className="bg-surface-container rounded-xl p-8 text-center">
-                  <p className="text-on-surface-variant font-body text-sm">Résumé non disponible.</p>
+                <div className="bg-rp-bg2 rounded-2xl p-8 text-center border border-rp-border">
+                  <p className="text-rp-muted font-rp text-sm">Résumé non disponible.</p>
                 </div>
               )}
-              <p className="text-xs text-on-surface-variant/50 font-body flex items-center gap-1.5 px-2"><Sparkles size={12} /> Analysé avec Gemini 2.5 Flash</p>
+              <p className="text-xs text-rp-muted font-rp flex items-center gap-1.5 px-2"><Sparkles size={12} /> Analysé avec Gemini 2.5 Flash</p>
             </div>
           )}
 
           {/* ─── Onglet 2 : Rapport technique — rendu dynamique ─── */}
           {activeTab === 'technical' && (
-            <div className="space-y-3">
+            <div className="report-dark rounded-2xl p-6 space-y-4">
               {/* Métadonnées en bandeau */}
               {Object.keys(metaData).length > 0 && (
-                <div className="flex items-center gap-4 flex-wrap px-2 mb-2">
+                <div className="flex items-center gap-4 flex-wrap px-1 mb-2">
                   {Object.entries(metaData).map(([k, v]) => (
-                    <span key={k} className="text-xs font-body text-on-surface-variant/50">
-                      <span className="uppercase tracking-wider">{k.replace(/_/g, ' ')}</span> : <strong className="text-on-surface-variant">{String(v)}</strong>
+                    <span key={k} className="text-xs font-rp text-rp-muted">
+                      <span className="uppercase tracking-wider">{getLabel(k)}</span> : <strong className="text-rp-text2 font-rp-mono">{String(v)}</strong>
                     </span>
                   ))}
                 </div>
               )}
 
               {/* Sections dynamiques */}
-              {sections.map(({ key, label, data, confidence }, i) => (
-                <Section key={key} title={label} confidence={confidence} defaultOpen={i === 0}>
+              {sections.sort((a, b) => a.order - b.order).map(({ key, label, icon, data, confidence }, i) => (
+                <Section key={key} title={label} icon={icon} confidence={confidence} defaultOpen={i === 0}>
                   {typeof data === 'string' ? (
-                    data.length > 100 ? <p className="font-body text-sm text-on-surface-variant leading-relaxed">{data}</p> : <CopyBlock text={data} />
+                    data.length > 100 ? <p className="font-rp text-sm text-rp-text2 leading-relaxed">{data}</p> : <CopyBlock text={data} />
                   ) : Array.isArray(data) ? (
                     <div className="space-y-2">
                       {data.map((item, j) => (
-                        <div key={j} className="bg-surface-container/50 rounded-lg p-4">
-                          {typeof item === 'string' ? <p className="text-sm font-body text-on-surface-variant">• {item}</p> : <RenderObject data={item} />}
+                        <div key={j} className="bg-rp-bg3/50 rounded-xl p-4 border border-rp-border">
+                          {typeof item === 'string' ? <p className="text-sm font-rp text-rp-text2">• {item}</p> : <RenderObject data={item} />}
                         </div>
                       ))}
                     </div>
                   ) : typeof data === 'object' ? (
                     <RenderObject data={data} />
                   ) : (
-                    <p className="font-body text-sm text-on-surface">{String(data)}</p>
+                    <p className="font-rp text-sm text-rp-text">{String(data)}</p>
                   )}
                 </Section>
               ))}
 
               {/* Sections à vérifier */}
               {humanReview?.length > 0 && (
-                <div className="bg-orange-50 rounded-xl p-4 mt-2">
-                  <p className="text-xs font-body font-semibold text-orange-700 mb-1">Sections à vérifier manuellement :</p>
-                  <ul className="text-xs font-body text-orange-600 space-y-0.5">
+                <div className="bg-rp-warning/10 border border-rp-warning/20 rounded-xl p-4 mt-2">
+                  <p className="text-xs font-rp font-semibold text-rp-warning mb-1">Sections à vérifier manuellement :</p>
+                  <ul className="text-xs font-rp text-rp-warning/80 space-y-0.5">
                     {humanReview.map((s, i) => <li key={i}>• {s}</li>)}
                   </ul>
                 </div>
@@ -394,31 +360,31 @@ export default function Analysis() {
 
           {/* ─── Onglet 3 : Prompts de recréation ─── */}
           {activeTab === 'cloning' && (
-            <div className="space-y-3">
+            <div className="report-dark rounded-2xl p-6 space-y-4">
               {cloning?.cloningError && (
-                <div className="bg-orange-50 rounded-xl p-4 flex items-center gap-2 mb-3">
-                  <XCircle size={16} className="text-orange-500" />
-                  <p className="text-sm text-orange-800 font-body">Les prompts n'ont pas pu être générés : {cloning.cloningError}</p>
+                <div className="bg-rp-warning/10 border border-rp-warning/20 rounded-xl p-4 flex items-center gap-2 mb-3">
+                  <XCircle size={16} className="text-rp-warning" />
+                  <p className="text-sm text-rp-warning font-rp">Les prompts n'ont pas pu être générés : {cloning.cloningError}</p>
                 </div>
               )}
 
               {clipPrompts?.map((clip, i) => (
                 <Section key={i} title={`Clip ${clip.shot_number || i + 1} (${clip.start_sec}-${clip.end_sec}s)`} confidence={clip.prompt_confidence} defaultOpen={i === 0}>
                   <div className="space-y-3">
-                    {clip.i2v_prompt_canonical_en && <div><p className="text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-wider mb-1">Prompt I2V (8 couches)</p><CopyBlock text={clip.i2v_prompt_canonical_en} /></div>}
-                    {clip.movement_only_prompt_en && <div><p className="text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-wider mb-1">Movement only</p><CopyBlock text={clip.movement_only_prompt_en} /></div>}
-                    {clip.negative_prompt_en && <div><p className="text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-wider mb-1">Negative prompt</p><CopyBlock text={clip.negative_prompt_en} /></div>}
+                    {clip.i2v_prompt_canonical_en && <div><p className="text-[10px] font-rp font-semibold text-rp-muted uppercase tracking-wider mb-1">Prompt I2V (8 couches)</p><CopyBlock text={clip.i2v_prompt_canonical_en} /></div>}
+                    {clip.movement_only_prompt_en && <div><p className="text-[10px] font-rp font-semibold text-rp-muted uppercase tracking-wider mb-1">Movement only</p><CopyBlock text={clip.movement_only_prompt_en} /></div>}
+                    {clip.negative_prompt_en && <div><p className="text-[10px] font-rp font-semibold text-rp-muted uppercase tracking-wider mb-1">Negative prompt</p><CopyBlock text={clip.negative_prompt_en} /></div>}
                     {clip.reference_images?.length > 0 && (
                       <div>
-                        <p className="text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-wider mb-1">Images de référence</p>
+                        <p className="text-[10px] font-rp font-semibold text-rp-muted uppercase tracking-wider mb-1">Images de référence</p>
                         <div className="flex flex-wrap gap-2">{clip.reference_images.map((img, j) => (
-                          <span key={j} className={`text-[10px] font-body px-2 py-1 rounded-full ${img.extraction_priority === 'critical' ? 'bg-red-100 text-red-700' : img.extraction_priority === 'recommended' ? 'bg-orange-100 text-orange-700' : 'bg-surface-container-high text-on-surface-variant'}`}>
+                          <span key={j} className={`text-[10px] font-body px-2 py-1 rounded-full ${img.extraction_priority === 'critical' ? 'bg-rp-danger/20 text-rp-danger' : img.extraction_priority === 'recommended' ? 'bg-rp-warning/20 text-rp-warning' : 'bg-rp-bg3 text-rp-muted'}`}>
                             {img.image_role} @ {img.source_timestamp_sec}s
                           </span>
                         ))}</div>
                       </div>
                     )}
-                    {clip.continuity_notes_en && <p className="text-xs text-on-surface-variant/60 font-body"><strong>Continuité :</strong> {clip.continuity_notes_en}</p>}
+                    {clip.continuity_notes_en && <p className="text-xs text-rp-muted font-rp"><strong>Continuité :</strong> {clip.continuity_notes_en}</p>}
                   </div>
                 </Section>
               ))}
@@ -429,15 +395,15 @@ export default function Analysis() {
                     {[{ key: 'faithful_clone_fr', label: 'Fidèle' }, { key: 'smart_clone_fr', label: 'Intelligent' }, { key: 'brand_clone_fr', label: 'Marque' }].map(({ key, label }) => {
                       const mode = brandAdapt[key]
                       if (!mode) return null
-                      return <div key={key} className="bg-surface-container/50 rounded-lg p-4"><p className="font-body font-semibold text-sm text-on-surface">{label}</p><p className="text-xs text-on-surface-variant mt-1">{mode.description_fr}</p></div>
+                      return <div key={key} className="bg-rp-bg3/50 rounded-xl p-4 border border-rp-border"><p className="font-rp font-semibold text-sm text-rp-text">{label}</p><p className="text-xs text-rp-text2 mt-1">{mode.description_fr}</p></div>
                     })}
                   </div>
                 </Section>
               )}
 
               {!clipPrompts && !cloning?.cloningError && (
-                <div className="bg-surface-container rounded-xl p-8 text-center">
-                  <p className="text-on-surface-variant font-body text-sm">Prompts de recréation non disponibles.</p>
+                <div className="bg-rp-bg2 rounded-2xl p-8 text-center border border-rp-border">
+                  <p className="text-rp-muted font-rp text-sm">Prompts de recréation non disponibles.</p>
                 </div>
               )}
             </div>
