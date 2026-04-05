@@ -337,15 +337,15 @@ function TabHashtags() {
                   </span>
 
                   {/* Vues */}
-                  <span className={`text-sm font-body font-medium text-right ${
-                    vc >= 5_000_000 ? 'text-green-600' : vc >= 1_000_000 ? 'text-orange-500' : 'text-on-surface-variant'
+                  <span className={`text-sm font-body text-right ${
+                    vc >= 10_000_000 ? 'text-green-600 font-bold' : vc >= 1_000_000 ? 'text-orange-500 font-medium' : 'text-on-surface-variant font-medium'
                   }`}>
                     {formatNumber(vc)}
                   </span>
 
                   {/* Vues/vidéo */}
-                  <span className={`text-sm font-body font-medium text-right hidden xl:block ${
-                    vpv >= 100_000 ? 'text-green-600' : vpv >= 50_000 ? 'text-orange-500' : 'text-on-surface-variant'
+                  <span className={`text-sm font-body text-right hidden xl:block ${
+                    vpv >= 100_000 ? 'text-green-600 font-bold' : vpv >= 50_000 ? 'text-orange-500 font-medium' : 'text-on-surface-variant font-medium'
                   }`}>
                     {formatNumber(vpv)}
                   </span>
@@ -353,7 +353,7 @@ function TabHashtags() {
                   {/* Momentum */}
                   <div className="flex items-center justify-center gap-1">
                     {isNew ? (
-                      <span className="bg-green-100 text-green-700 text-[9px] font-body font-bold px-2 py-0.5 rounded-full uppercase">New</span>
+                      <span className="bg-green-500 text-white text-[9px] font-body font-bold px-2.5 py-0.5 rounded-full uppercase">New</span>
                     ) : rd > 5 ? (
                       <span className="flex items-center gap-0.5 text-green-600 font-body text-sm font-medium">
                         <TrendingUp size={14} strokeWidth={2} /> +{rd}

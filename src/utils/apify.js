@@ -159,3 +159,44 @@ export async function getDataset(datasetId) {
 export function estimateTrendsCost(count) {
   return (count * 0.004 + 0.03).toFixed(2)
 }
+
+/**
+ * Récupère les infos d'usage Apify (plan + usage courant).
+ * Retourne { planAmount, usageAmount, usagePercent, error }
+ */
+export async function fetchApifyUsage() {
+  const token = getApifyToken()
+  if (!token) return { planAmount: null, usageAmount: null, usagePercent: null, error: 'no_token' }
+
+  try {
+    const res = await fetch(`${APIFY_BASE}/users/me?token=${token}`)
+    if (!res.ok) return { planAmount: null, usageAmount: null, usagePercent: null, error: `Erreur ${res.status}` }
+
+    const data = await res.json()
+    const user = data.data || data
+
+    // Extraire le plan et l'usage depuis la réponse
+    const plan = user.plan || {}
+    const planAmount = plan.monthlyUsageCreditsUsd || plan.monthlyBasePriceUsd || null
+    const usageAmount = plan.usageCreditsUsd ?? user.proxy?.groups?.[0]?.usageUsd ?? null
+
+    // Fallback : essayer de trouver dans les limites
+    if (planAmount !== null && usageAmount !== null) {
+      const usagePercent = planAmount > 0 ? Math.round((usageAmount / planAmount) * 100) : 0
+      return { planAmount, usageAmount, usagePercent, error: null }
+    }
+
+    // Structure alternative — certaines réponses Apify
+    const monthlyUsage = user.currentMonthUsage || user.monthlyUsageUsd || usageAmount || 0
+    const maxMonthly = user.limits?.maxMonthlyUsageUsd || planAmount || 0
+
+    return {
+      planAmount: maxMonthly || null,
+      usageAmount: monthlyUsage,
+      usagePercent: maxMonthly > 0 ? Math.round((monthlyUsage / maxMonthly) * 100) : null,
+      error: null,
+    }
+  } catch (err) {
+    return { planAmount: null, usageAmount: null, usagePercent: null, error: err.message }
+  }
+}
