@@ -4,6 +4,11 @@ import { Download, Rocket, Eye, Loader2, CheckCircle2, XCircle, ChevronDown, Che
 import ScoreCircle from '../components/ScoreCircle'
 import { runAnalysisPipeline } from '../utils/gemini'
 import { getLabel, getIcon, getSectionOrder, META_KEYS } from '../config/label-mappings'
+import ViralityScore from '../components/report/ViralityScore'
+import TensionArc from '../components/report/TensionArc'
+import CharacterCard from '../components/report/CharacterCard'
+import SceneCard from '../components/report/SceneCard'
+import ClonePromptsPanel from '../components/report/ClonePromptsPanel'
 
 function formatNumber(n) {
   if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M'
@@ -201,8 +206,6 @@ export default function Analysis() {
     if (typeof val === 'string' && key.endsWith('_confidence')) { continue } // confiance traitée avec sa section
     sections.push({ key, label: getLabel(key), icon: getIcon(key), order: getSectionOrder(key), data: val, confidence: typeof val === 'object' && !Array.isArray(val) ? val.confidence : a[`${key}_confidence`] })
   }
-  const clipPrompts = cloning?.cloning_prompts || cloning?.clips || null
-  const brandAdapt = cloning?.brand_adaptation || null
   const humanReview = a.sections_requiring_human_review
 
   return (
@@ -313,7 +316,41 @@ export default function Analysis() {
 
           {/* ─── Onglet 2 : Rapport technique — rendu dynamique ─── */}
           {activeTab === 'technical' && (
-            <div className="report-dark rounded-2xl p-6 space-y-4">
+            <div className="report-dark rounded-2xl p-6 space-y-6">
+              {/* Hero : Score de viralité */}
+              <ViralityScore score={video.score || 0} metadata={video} />
+
+              {/* Arc de tension */}
+              <TensionArc
+                emotionalArc={a.narrative_structure?.emotional_arc_fr || a.engagement_retention?.emotional_arc_fr || ''}
+                shotBreakdown={a.editing_rhythm?.shot_breakdown || []}
+                totalDuration={a.duration_sec || metaData.video_length_sec || 15}
+              />
+
+              {/* Personnages */}
+              {(a.character_analysis?.characters || a.characters || []).length > 0 && (
+                <div>
+                  <p className="text-[10px] font-rp font-semibold text-rp-muted uppercase tracking-wider mb-3">🤖 Personnages</p>
+                  <div className="space-y-4">
+                    {(a.character_analysis?.characters || a.characters || []).map((char, i) => (
+                      <CharacterCard key={i} character={char} totalDuration={a.duration_sec || metaData.video_length_sec || 15} />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Scènes */}
+              {(a.visual_composition?.scene_descriptions || a.scenes || []).length > 0 && (
+                <div>
+                  <p className="text-[10px] font-rp font-semibold text-rp-muted uppercase tracking-wider mb-3">🎬 Scènes</p>
+                  <div className="space-y-4">
+                    {(a.visual_composition?.scene_descriptions || a.scenes || []).map((scene, i) => (
+                      <SceneCard key={i} scene={scene} index={i} />
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Métadonnées en bandeau */}
               {Object.keys(metaData).length > 0 && (
                 <div className="flex items-center gap-4 flex-wrap px-1 mb-2">
@@ -325,7 +362,7 @@ export default function Analysis() {
                 </div>
               )}
 
-              {/* Sections dynamiques */}
+              {/* Sections dynamiques restantes */}
               {sections.sort((a, b) => a.order - b.order).map(({ key, label, icon, data, confidence }, i) => (
                 <Section key={key} title={label} icon={icon} confidence={confidence} defaultOpen={i === 0}>
                   {typeof data === 'string' ? (
@@ -360,52 +397,8 @@ export default function Analysis() {
 
           {/* ─── Onglet 3 : Prompts de recréation ─── */}
           {activeTab === 'cloning' && (
-            <div className="report-dark rounded-2xl p-6 space-y-4">
-              {cloning?.cloningError && (
-                <div className="bg-rp-warning/10 border border-rp-warning/20 rounded-xl p-4 flex items-center gap-2 mb-3">
-                  <XCircle size={16} className="text-rp-warning" />
-                  <p className="text-sm text-rp-warning font-rp">Les prompts n'ont pas pu être générés : {cloning.cloningError}</p>
-                </div>
-              )}
-
-              {clipPrompts?.map((clip, i) => (
-                <Section key={i} title={`Clip ${clip.shot_number || i + 1} (${clip.start_sec}-${clip.end_sec}s)`} confidence={clip.prompt_confidence} defaultOpen={i === 0}>
-                  <div className="space-y-3">
-                    {clip.i2v_prompt_canonical_en && <div><p className="text-[10px] font-rp font-semibold text-rp-muted uppercase tracking-wider mb-1">Prompt I2V (8 couches)</p><CopyBlock text={clip.i2v_prompt_canonical_en} /></div>}
-                    {clip.movement_only_prompt_en && <div><p className="text-[10px] font-rp font-semibold text-rp-muted uppercase tracking-wider mb-1">Movement only</p><CopyBlock text={clip.movement_only_prompt_en} /></div>}
-                    {clip.negative_prompt_en && <div><p className="text-[10px] font-rp font-semibold text-rp-muted uppercase tracking-wider mb-1">Negative prompt</p><CopyBlock text={clip.negative_prompt_en} /></div>}
-                    {clip.reference_images?.length > 0 && (
-                      <div>
-                        <p className="text-[10px] font-rp font-semibold text-rp-muted uppercase tracking-wider mb-1">Images de référence</p>
-                        <div className="flex flex-wrap gap-2">{clip.reference_images.map((img, j) => (
-                          <span key={j} className={`text-[10px] font-body px-2 py-1 rounded-full ${img.extraction_priority === 'critical' ? 'bg-rp-danger/20 text-rp-danger' : img.extraction_priority === 'recommended' ? 'bg-rp-warning/20 text-rp-warning' : 'bg-rp-bg3 text-rp-muted'}`}>
-                            {img.image_role} @ {img.source_timestamp_sec}s
-                          </span>
-                        ))}</div>
-                      </div>
-                    )}
-                    {clip.continuity_notes_en && <p className="text-xs text-rp-muted font-rp"><strong>Continuité :</strong> {clip.continuity_notes_en}</p>}
-                  </div>
-                </Section>
-              ))}
-
-              {brandAdapt && (
-                <Section title="Adaptation marque (3 modes)">
-                  <div className="space-y-3">
-                    {[{ key: 'faithful_clone_fr', label: 'Fidèle' }, { key: 'smart_clone_fr', label: 'Intelligent' }, { key: 'brand_clone_fr', label: 'Marque' }].map(({ key, label }) => {
-                      const mode = brandAdapt[key]
-                      if (!mode) return null
-                      return <div key={key} className="bg-rp-bg3/50 rounded-xl p-4 border border-rp-border"><p className="font-rp font-semibold text-sm text-rp-text">{label}</p><p className="text-xs text-rp-text2 mt-1">{mode.description_fr}</p></div>
-                    })}
-                  </div>
-                </Section>
-              )}
-
-              {!clipPrompts && !cloning?.cloningError && (
-                <div className="bg-rp-bg2 rounded-2xl p-8 text-center border border-rp-border">
-                  <p className="text-rp-muted font-rp text-sm">Prompts de recréation non disponibles.</p>
-                </div>
-              )}
+            <div className="report-dark rounded-2xl p-6">
+              <ClonePromptsPanel cloning={cloning} />
             </div>
           )}
         </>

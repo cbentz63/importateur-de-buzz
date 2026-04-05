@@ -2,7 +2,8 @@
  * KelvinGauge — Jauge visuelle de température lumière.
  *
  * Props :
- *   kelvin : number (ex: 5000)
+ *   kelvin  : number (ex: 5000)
+ *   compact : boolean — version réduite pour cartes scènes
  */
 
 const MIN_K = 1800
@@ -16,19 +17,35 @@ function getKelvinLabel(k) {
   return 'Lumière froide / clinique'
 }
 
-export default function KelvinGauge({ kelvin }) {
+export default function KelvinGauge({ kelvin, compact = false }) {
   if (!kelvin || kelvin < 100) return null
 
-  // Position du curseur en % (clampé entre 0 et 100)
   const pct = Math.max(0, Math.min(100, ((kelvin - MIN_K) / (MAX_K - MIN_K)) * 100))
   const label = getKelvinLabel(kelvin)
 
+  if (compact) {
+    return (
+      <div className="flex items-center gap-2">
+        <span className="font-rp-mono text-xs text-rp-text font-medium">{kelvin}K</span>
+        <div className="flex-1 relative">
+          <div
+            className="h-1.5 rounded-full"
+            style={{ background: 'linear-gradient(to right, #FF8C00, #FFD700, #FFFFFF, #ADD8E6, #4169E1)' }}
+          />
+          <div
+            className="absolute top-1/2 -translate-y-1/2 w-3 h-3 rounded-full border-[1.5px] border-rp-text bg-rp-bg2 shadow-rp"
+            style={{ left: `calc(${pct}% - 6px)` }}
+          />
+        </div>
+        <span className="text-[10px] font-rp text-rp-muted">{label}</span>
+      </div>
+    )
+  }
+
   return (
     <div>
-      {/* Barre gradient avec curseur */}
       <div className="relative mt-2">
-        {/* Valeur au-dessus du curseur */}
-        <div className="relative h-5 mb-1" style={{ paddingLeft: `${pct}%` }}>
+        <div className="relative h-5 mb-1">
           <span
             className="absolute font-rp-mono text-xs text-rp-text font-medium -translate-x-1/2"
             style={{ left: `${pct}%` }}
@@ -36,8 +53,6 @@ export default function KelvinGauge({ kelvin }) {
             {kelvin}K
           </span>
         </div>
-
-        {/* Barre */}
         <div className="relative">
           <div className="flex items-center gap-2">
             <span className="text-sm shrink-0">🔥</span>
@@ -46,7 +61,6 @@ export default function KelvinGauge({ kelvin }) {
                 className="h-3 rounded-full"
                 style={{ background: 'linear-gradient(to right, #FF8C00, #FFD700, #FFFFFF, #ADD8E6, #4169E1)' }}
               />
-              {/* Curseur */}
               <div
                 className="absolute top-1/2 -translate-y-1/2 w-5 h-5 rounded-full border-2 border-rp-text bg-rp-bg2 shadow-rp transition-all duration-500"
                 style={{ left: `calc(${pct}% - 10px)` }}
@@ -55,8 +69,6 @@ export default function KelvinGauge({ kelvin }) {
             <span className="text-sm shrink-0">❄️</span>
           </div>
         </div>
-
-        {/* Label contextuel */}
         <p className="text-center text-xs font-rp text-rp-text2 mt-2">{label}</p>
       </div>
     </div>
