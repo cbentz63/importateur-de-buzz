@@ -79,17 +79,15 @@ export async function runTikTokScraper({ hashtags, searchQueries, resultsPerPage
     const body = { resultsPerPage, proxyCountryCode }
 
     if (hashtags) {
-      // Mode hashtag — pas de searchSection
       body.hashtags = hashtags
     } else if (searchQueries) {
-      // Mode search — searchSection obligatoire, types INTEGER
       body.searchQueries = searchQueries
       body.searchSection = '/video'
-      if (searchSorting !== undefined) body.searchSorting = parseInt(searchSorting, 10)
-      if (searchDatePosted !== undefined) body.searchDatePosted = parseInt(searchDatePosted, 10)
+      body.searchSorting = String(searchSorting ?? '0')
+      body.searchDatePosted = String(searchDatePosted ?? '0')
     }
 
-    console.log('[Apify] Body envoyé:', JSON.stringify(body, null, 2))
+    console.log('=== BODY APIFY SEARCH ===', JSON.stringify(body, null, 2))
 
     const res = await fetch(
       `${APIFY_BASE}/acts/clockworks~tiktok-scraper/runs?token=${token}`,
