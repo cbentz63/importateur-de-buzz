@@ -103,6 +103,11 @@ export async function runAnalysisPipeline(tiktokUrl, videoInfo, { onStep } = {})
       return { analysis: data.analysis || null, cloning: data.cloning || null, summary: data.summary || null, error: `${errorMsg}${step}${details}` }
     }
 
+    // Debug : loguer la structure reçue du backend
+    console.log('=== ANALYSE V3 — Clés reçues ===', data.analysis ? Object.keys(data.analysis) : 'null')
+    console.log('=== ANALYSE V3 — JSON complet ===', JSON.stringify(data.analysis, null, 2)?.slice(0, 3000))
+    console.log('=== CLONING V3 — Clés reçues ===', data.cloning ? Object.keys(data.cloning) : 'null')
+
     // ─── PHASE C : Frontend — Adaptation modèles ───
 
     setStep(6)

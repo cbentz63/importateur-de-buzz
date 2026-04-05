@@ -180,21 +180,31 @@ export default function Analysis() {
     )
   }
 
-  // Extraire les données du nouveau format V3
-  const overview = analysis?.overview
-  const hook = analysis?.hook_analysis
-  const narrative = analysis?.narrative_structure
-  const characters = analysis?.characters
-  const scenes = analysis?.scenes
-  const shots = analysis?.shot_breakdown
-  const audio = analysis?.audio_direction
-  const rhythm = analysis?.rhythm_editing
-  const retention = analysis?.retention_mechanics
-  const engagement = analysis?.engagement_levers
-  const cloneStrategy = analysis?.clone_strategy
-  const quality = analysis?.quality_uncertainties
-  const clipPrompts = cloning?.cloning_prompts
-  const brandAdapt = cloning?.brand_adaptation
+  // Extraire les données — résilient aux variations de clés Gemini
+  const a = analysis || {}
+  const overview = a.overview || a.video_overview || null
+  const hook = a.hook_analysis || a.hook || null
+  const narrative = a.narrative_structure || a.narrative || null
+  const characters = a.characters || a.character_bible?.characters || a.character_bible || null
+  const scenes = a.scenes || null
+  const shots = a.shot_breakdown || a.shots || a.shot_list || null
+  const audio = a.audio_direction || a.audio_analysis || a.audio || null
+  const rhythm = a.rhythm_editing || a.editing_rhythm || a.rhythm || null
+  const retention = a.retention_mechanics || a.retention || null
+  const engagement = a.engagement_levers || a.engagement_drivers || a.engagement || null
+  const cloneStrategy = a.clone_strategy || a.cloning_strategy || null
+  const quality = a.quality_uncertainties || a.quality || null
+  const clipPrompts = cloning?.cloning_prompts || cloning?.clips || null
+  const brandAdapt = cloning?.brand_adaptation || null
+
+  // Debug : loguer les sections trouvées vs manquantes
+  const sectionMap = { overview, hook, narrative, characters, scenes, shots, audio, rhythm, retention, engagement, cloneStrategy, quality }
+  const found = Object.entries(sectionMap).filter(([, v]) => v).map(([k]) => k)
+  const missing = Object.entries(sectionMap).filter(([, v]) => !v).map(([k]) => k)
+  if (analysis && !analyzing) {
+    console.log('=== RAPPORT V3 — Sections trouvées ===', found)
+    if (missing.length > 0) console.warn('=== RAPPORT V3 — Sections MANQUANTES ===', missing, '| Clés disponibles:', Object.keys(a))
+  }
 
   return (
     <div className="max-w-4xl">
@@ -300,10 +310,18 @@ export default function Analysis() {
               {overview && (
                 <Section title="Vue d'ensemble" confidence={overview.confidence} defaultOpen>
                   <div className="space-y-3">
-                    <p className="font-body text-sm text-on-surface"><strong>Moteur dominant :</strong> {overview.dominant_engine_fr}</p>
-                    <p className="font-body text-sm text-on-surface-variant">{overview.summary_fr}</p>
-                    <KVGrid data={{ type: overview.video_type, durée: `${overview.duration_sec}s`, production: overview.estimated_production_level, modèle_recommandé: overview.recommended_clone_model, audio: overview.audio_strategy }} />
-                    {overview.recommended_clone_model_rationale_fr && <p className="text-xs text-on-surface-variant/60 font-body mt-2">{overview.recommended_clone_model_rationale_fr}</p>}
+                    <p className="font-body text-sm text-on-surface"><strong>Moteur dominant :</strong> {overview.dominant_engine_fr || overview.dominant_engine || overview.category || '—'}</p>
+                    <p className="font-body text-sm text-on-surface-variant">{overview.summary_fr || overview.summary || overview.mood || ''}</p>
+                    <KVGrid data={{
+                      type: overview.video_type || '—',
+                      durée: overview.duration_sec ? `${overview.duration_sec}s` : (overview.duration_seconds ? `${overview.duration_seconds}s` : '—'),
+                      production: overview.estimated_production_level || '—',
+                      modèle: overview.recommended_clone_model || '—',
+                      audio: overview.audio_strategy || '—',
+                    }} />
+                    {(overview.recommended_clone_model_rationale_fr || overview.audio_strategy_rationale_fr) && (
+                      <p className="text-xs text-on-surface-variant/60 font-body mt-2">{overview.recommended_clone_model_rationale_fr || overview.audio_strategy_rationale_fr}</p>
+                    )}
                   </div>
                 </Section>
               )}
@@ -313,13 +331,21 @@ export default function Analysis() {
                 <Section title="Analyse du Hook" confidence={hook.confidence}>
                   <div className="space-y-3">
                     <div className="flex items-center gap-3">
-                      <span className={`text-xs font-body font-bold px-2.5 py-1 rounded-full ${hook.hook_score >= 7 ? 'bg-green-100 text-green-700' : hook.hook_score >= 4 ? 'bg-orange-100 text-orange-700' : 'bg-surface-container-high text-on-surface-variant'}`}>
-                        Hook {hook.hook_score}/10
-                      </span>
-                      <span className="text-xs font-body text-on-surface-variant">{hook.hook_type}</span>
+                      {hook.hook_score != null && (
+                        <span className={`text-xs font-body font-bold px-2.5 py-1 rounded-full ${
+                          hook.hook_score >= 70 ? 'bg-green-100 text-green-700' : hook.hook_score >= 7 ? 'bg-green-100 text-green-700' :
+                          hook.hook_score >= 40 ? 'bg-orange-100 text-orange-700' : hook.hook_score >= 4 ? 'bg-orange-100 text-orange-700' :
+                          'bg-surface-container-high text-on-surface-variant'
+                        }`}>
+                          Hook {hook.hook_score}{hook.hook_score <= 10 ? '/10' : '/100'}
+                        </span>
+                      )}
+                      <span className="text-xs font-body text-on-surface-variant">{hook.hook_type || ''}</span>
                     </div>
-                    <p className="font-body text-sm text-on-surface-variant">{hook.hook_mechanic_fr}</p>
-                    <p className="text-xs text-on-surface-variant/60 font-body"><strong>Scroll-stop :</strong> {hook.scroll_stop_element_fr}</p>
+                    <p className="font-body text-sm text-on-surface-variant">{hook.hook_mechanic_fr || hook.description || hook.hook_mechanic_en || ''}</p>
+                    {(hook.scroll_stop_element_fr || hook.psychological_trigger) && (
+                      <p className="text-xs text-on-surface-variant/60 font-body"><strong>Scroll-stop :</strong> {hook.scroll_stop_element_fr || hook.psychological_trigger}</p>
+                    )}
                   </div>
                 </Section>
               )}
@@ -327,13 +353,13 @@ export default function Analysis() {
               {/* Structure narrative */}
               {narrative && (
                 <Section title="Structure narrative" confidence={narrative.confidence}>
-                  <p className="font-body text-sm text-on-surface mb-2"><strong>Formule :</strong> <code className="bg-surface-container-high/50 px-2 py-0.5 rounded text-xs font-mono">{narrative.skeleton_abstract_fr}</code></p>
-                  <p className="font-body text-sm text-on-surface-variant">{narrative.tension_curve_fr}</p>
-                  {narrative.skeleton_steps?.length > 0 && (
+                  <p className="font-body text-sm text-on-surface mb-2"><strong>Formule :</strong> <code className="bg-surface-container-high/50 px-2 py-0.5 rounded text-xs font-mono">{narrative.skeleton_abstract_fr || narrative.type || '—'}</code></p>
+                  <p className="font-body text-sm text-on-surface-variant">{narrative.tension_curve_fr || narrative.loop_potential || ''}</p>
+                  {(narrative.skeleton_steps?.length > 0 || narrative.beats?.length > 0) && (
                     <div className="mt-3 flex items-center gap-2 flex-wrap">
-                      {narrative.skeleton_steps.map((s, i) => (
+                      {(narrative.skeleton_steps || narrative.beats?.map((b, i) => ({ step_label_fr: b, start_sec: '', end_sec: '' })) || []).map((s, i) => (
                         <span key={i} className="bg-surface-container/50 rounded-lg px-3 py-1.5 text-xs font-body">
-                          <strong>{s.start_sec}-{s.end_sec}s</strong> {s.step_label_fr}
+                          {s.start_sec !== '' && <strong>{s.start_sec}-{s.end_sec}s </strong>}{s.step_label_fr || s.step_label_en || s}
                         </span>
                       ))}
                     </div>
@@ -381,20 +407,20 @@ export default function Analysis() {
 
               {/* Shots */}
               {shots && (
-                <Section title={`Plans (${shots.total_shots})`} confidence={shots.confidence}>
-                  <p className="text-xs text-on-surface-variant mb-3">Durée moyenne : {shots.avg_shot_duration_sec?.toFixed(1)}s</p>
+                <Section title={`Plans (${shots.total_shots || (Array.isArray(shots.shots || shots) ? (shots.shots || shots).length : '?')})`} confidence={shots.confidence}>
+                  {shots.avg_shot_duration_sec && <p className="text-xs text-on-surface-variant mb-3">Durée moyenne : {shots.avg_shot_duration_sec?.toFixed(1)}s</p>}
                   <div className="overflow-x-auto">
                     <table className="w-full text-xs font-body">
                       <thead><tr className="text-on-surface-variant/60 uppercase tracking-wider">
                         <th className="text-left py-2 pr-2">#</th><th className="text-left py-2 pr-2">Durée</th><th className="text-left py-2 pr-2">Cadrage</th><th className="text-left py-2">Action</th>
                       </tr></thead>
                       <tbody>
-                        {shots.shots?.map((s, i) => (
+                        {(shots.shots || (Array.isArray(shots) ? shots : []))?.map((s, i) => (
                           <tr key={i} className="text-on-surface">
-                            <td className="py-1.5 pr-2 text-on-surface-variant/50">{s.shot_number}</td>
+                            <td className="py-1.5 pr-2 text-on-surface-variant/50">{s.shot_number || i + 1}</td>
                             <td className="py-1.5 pr-2">{s.start_sec}-{s.end_sec}s</td>
-                            <td className="py-1.5 pr-2">{s.framing_en}</td>
-                            <td className="py-1.5">{s.action_fr}</td>
+                            <td className="py-1.5 pr-2">{s.framing_en || s.camera || ''}</td>
+                            <td className="py-1.5">{s.action_fr || s.action_en || s.action || ''}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -407,9 +433,10 @@ export default function Analysis() {
               {audio && (
                 <Section title="Direction audio" confidence={audio.confidence}>
                   <div className="space-y-2 text-sm font-body text-on-surface-variant">
-                    {audio.has_voice && <p><strong>Voix :</strong> {audio.voice_analysis?.voice_type_fr} — {audio.voice_analysis?.tone_fr}</p>}
-                    {audio.has_music && <p><strong>Musique :</strong> {audio.music_analysis?.genre_en} ~{audio.music_analysis?.bpm_estimate} BPM <ConfidenceBadge confidence={audio.music_analysis?.bpm_confidence} /></p>}
-                    {audio.suno_prompt_en && <><p className="text-xs text-on-surface-variant/60 mt-2">Prompt Suno :</p><CopyBlock text={audio.suno_prompt_en} /></>}
+                    {(audio.has_voice || audio.voice_analysis) && <p><strong>Voix :</strong> {audio.voice_analysis?.voice_type_fr || audio.voice_language || '—'} {audio.voice_analysis?.tone_fr ? `— ${audio.voice_analysis.tone_fr}` : ''}</p>}
+                    {(audio.has_music || audio.music_analysis || audio.genre) && <p><strong>Musique :</strong> {audio.music_analysis?.genre_en || audio.genre || '—'} {audio.music_analysis?.bpm_estimate ? `~${audio.music_analysis.bpm_estimate} BPM` : ''} {audio.music_analysis?.bpm_confidence && <ConfidenceBadge confidence={audio.music_analysis.bpm_confidence} />}</p>}
+                    {(audio.suno_prompt_en) && <><p className="text-xs text-on-surface-variant/60 mt-2">Prompt Suno :</p><CopyBlock text={audio.suno_prompt_en} /></>}
+                    {(audio.role || audio.beat_sync) && <p><strong>Rôle :</strong> {audio.role || ''} {audio.beat_sync ? `— ${audio.beat_sync}` : ''}</p>}
                   </div>
                 </Section>
               )}
@@ -417,25 +444,42 @@ export default function Analysis() {
               {/* Rythme */}
               {rhythm && (
                 <Section title="Rythme & Montage" confidence={rhythm.confidence}>
-                  <KVGrid data={{ pacing: rhythm.pacing_fr, cuts_par_min: rhythm.cuts_per_minute, style: rhythm.editing_style_en, sync_audio: rhythm.sync_audio_visual ? 'Oui' : 'Non' }} />
+                  <KVGrid data={{
+                    pacing: rhythm.pacing_fr || rhythm.pacing || '—',
+                    cuts_par_min: rhythm.cuts_per_minute || rhythm.avg_cuts_per_5s || '—',
+                    style: rhythm.editing_style_en || '—',
+                    sync_audio: rhythm.sync_audio_visual != null ? (rhythm.sync_audio_visual ? 'Oui' : 'Non') : '—',
+                  }} />
                 </Section>
               )}
 
               {/* Rétention */}
               {retention && (
                 <Section title="Rétention" confidence={retention.confidence}>
-                  <span className={`text-xs font-body font-bold px-2.5 py-1 rounded-full ${retention.retention_score >= 7 ? 'bg-green-100 text-green-700' : 'bg-orange-100 text-orange-700'}`}>
-                    Rétention {retention.retention_score}/10
-                  </span>
-                  <p className="font-body text-sm text-on-surface-variant mt-2">{retention.rewatch_triggers_fr}</p>
+                  {retention.retention_score != null && (
+                    <span className={`text-xs font-body font-bold px-2.5 py-1 rounded-full ${retention.retention_score >= 7 ? 'bg-green-100 text-green-700' : 'bg-orange-100 text-orange-700'}`}>
+                      Rétention {retention.retention_score}/10
+                    </span>
+                  )}
+                  <p className="font-body text-sm text-on-surface-variant mt-2">{retention.rewatch_triggers_fr || retention.estimated_completion_rate || ''}</p>
+                  {retention.techniques?.length > 0 && (
+                    <ul className="mt-2 text-xs font-body text-on-surface-variant space-y-0.5">
+                      {retention.techniques.map((t, i) => <li key={i}>• {t}</li>)}
+                    </ul>
+                  )}
                 </Section>
               )}
 
               {/* Engagement */}
               {engagement && (
                 <Section title="Engagement" confidence={engagement.confidence}>
+                  {engagement.engagement_score != null && (
+                    <span className={`text-xs font-body font-bold px-2.5 py-1 rounded-full mb-3 inline-block ${engagement.engagement_score >= 7 ? 'bg-green-100 text-green-700' : 'bg-orange-100 text-orange-700'}`}>
+                      Engagement {engagement.engagement_score}/10
+                    </span>
+                  )}
                   <div className="grid grid-cols-2 gap-3">
-                    {['comment_drivers_fr', 'share_drivers_fr', 'save_drivers_fr'].map(key => (
+                    {['comment_drivers_fr', 'share_drivers_fr', 'save_drivers_fr', 'like_triggers', 'save_triggers', 'share_triggers', 'comment_triggers'].filter(key => engagement[key]?.length > 0).map(key => (
                       <div key={key} className="bg-surface-container/50 rounded-lg p-3">
                         <p className="text-[10px] font-body text-on-surface-variant/60 uppercase">{key.replace(/_fr$/, '').replace(/_/g, ' ')}</p>
                         <ul className="mt-1 text-xs font-body text-on-surface-variant">
@@ -481,6 +525,20 @@ export default function Analysis() {
                   )}
                 </Section>
               )}
+
+              {/* Clés non mappées — affichage brut pour debug */}
+              {(() => {
+                const knownKeys = ['overview', 'video_overview', 'hook_analysis', 'hook', 'narrative_structure', 'narrative', 'characters', 'character_bible', 'scenes', 'shot_breakdown', 'shots', 'shot_list', 'audio_direction', 'audio_analysis', 'audio', 'rhythm_editing', 'editing_rhythm', 'rhythm', 'retention_mechanics', 'retention', 'engagement_levers', 'engagement_drivers', 'engagement', 'clone_strategy', 'cloning_strategy', 'quality_uncertainties', 'quality', 'faithful_clone_blueprint', 'smart_clone_concept', 'brand_adaptation']
+                const unknownKeys = Object.keys(a).filter(k => !knownKeys.includes(k))
+                if (unknownKeys.length === 0) return null
+                return unknownKeys.map(key => (
+                  <Section key={key} title={key.replace(/_/g, ' ')} confidence={a[key]?.confidence}>
+                    <pre className="text-xs font-body text-on-surface-variant whitespace-pre-wrap break-words bg-surface-container/50 rounded-lg p-3">
+                      {JSON.stringify(a[key], null, 2)}
+                    </pre>
+                  </Section>
+                ))
+              })()}
             </div>
           )}
 
