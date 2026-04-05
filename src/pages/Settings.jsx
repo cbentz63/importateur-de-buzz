@@ -86,13 +86,33 @@ export default function Settings() {
   const [cloudSecret, setCloudSecret] = useState('')
 
   useEffect(() => {
-    // Charger les statuts depuis localStorage
-    const init = {}
-    SERVICES.forEach(s => { init[s.id] = isServiceConfigured(s) ? 'saved' : 'idle' })
-    setStatuses(init)
     setCloudName(localStorage.getItem('cloudinary_cloud_name') || '')
     setCloudKey(localStorage.getItem('cloudinary_api_key') || '')
     setCloudSecret(localStorage.getItem('cloudinary_api_secret') || '')
+
+    // Initialiser les statuts puis tester les clés en parallèle
+    const init = {}
+    SERVICES.forEach(s => {
+      if (!isServiceConfigured(s)) {
+        init[s.id] = 'idle'
+      } else if (s.testable) {
+        init[s.id] = 'testing' // sera mis à jour par le test
+      } else {
+        init[s.id] = 'saved' // non testable → orange
+      }
+    })
+    setStatuses(init)
+
+    // Lancer les vrais tests API en parallèle
+    const testPromises = SERVICES
+      .filter(s => s.testable && isServiceConfigured(s))
+      .map(async (s) => {
+        const key = localStorage.getItem(s.lsKey)
+        if (!key) return
+        const ok = await testKey(s.id, key)
+        setStatuses(prev => ({ ...prev, [s.id]: ok ? 'connected' : 'error' }))
+      })
+    Promise.all(testPromises)
   }, [])
 
   const handleSave = async (service) => {
@@ -128,10 +148,20 @@ export default function Settings() {
 
   const dotColor = (id) => {
     const s = statuses[id]
-    if (s === 'connected' || s === 'saved') return 'bg-green-500'
-    if (s === 'error') return 'bg-red-500'
-    if (s === 'testing') return 'bg-orange-400 animate-pulse'
-    return 'bg-outline-variant/40'
+    if (s === 'connected') return 'bg-green-500'      // testé et valide
+    if (s === 'saved') return 'bg-orange-400'          // sauvé mais non testable
+    if (s === 'error') return 'bg-red-500'             // testé et invalide
+    if (s === 'testing') return 'bg-orange-400 animate-pulse' // test en cours
+    return 'bg-outline-variant/40'                     // non configuré
+  }
+
+  const statusLabel = (id) => {
+    const s = statuses[id]
+    if (s === 'connected') return 'Connecté'
+    if (s === 'saved') return 'Sauvé'
+    if (s === 'error') return 'Invalide'
+    if (s === 'testing') return 'Test...'
+    return ''
   }
 
   const inputClass = "w-full px-3 py-2 rounded-lg bg-surface-container-highest/50 text-xs font-body text-on-surface outline-none focus:ring-2 focus:ring-primary/40"
@@ -152,7 +182,16 @@ export default function Settings() {
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-body font-medium text-sm text-on-surface">{service.name}</span>
-                <div className={`w-2 h-2 rounded-full ${dotColor(service.id)}`} />
+                {statuses[service.id] === 'testing' ? (
+                  <Loader2 size={12} className="animate-spin text-orange-400" />
+                ) : (
+                  <div className={`w-2 h-2 rounded-full ${dotColor(service.id)}`} />
+                )}
+                {statusLabel(service.id) && (
+                  <span className={`text-[10px] font-body ${statuses[service.id] === 'connected' ? 'text-green-600' : statuses[service.id] === 'error' ? 'text-red-500' : 'text-on-surface-variant/50'}`}>
+                    {statusLabel(service.id)}
+                  </span>
+                )}
                 {service.optional && <span className="text-[10px] text-on-surface-variant/50 font-body italic">(optionnel)</span>}
               </div>
               <span className="text-xs text-on-surface-variant font-body">{service.description}</span>
