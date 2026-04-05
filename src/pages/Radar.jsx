@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Search, RefreshCw, Link2, ArrowRight, Eye, Heart, Share2, Bookmark, AlertCircle, Loader2, Settings as SettingsIcon } from 'lucide-react'
+import { Search, RefreshCw, Link2, ArrowRight, Eye, Heart, Share2, Bookmark, AlertCircle, Loader2, Settings as SettingsIcon, TrendingUp, TrendingDown, Minus } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import HelpButton from '../components/HelpButton'
 import Sparkline from '../components/Sparkline'
@@ -10,32 +10,24 @@ import { getSupabase } from '../lib/supabase'
 
 // ─── Données mockées ───
 
+// Génère les mocks enrichis avec métriques + scoreDetails
+function buildMockHashtag(data) {
+  const { total: score, details: scoreDetails } = calculateTrendScore(data)
+  const viewsPerVideo = data.videoCount > 0 ? Math.round(data.viewCount / data.videoCount) : 0
+  return { ...data, score, scoreDetails, viewsPerVideo }
+}
+
 const MOCK_HASHTAGS = [
-  { rank: 1, name: '#fruitstory', score: 87, scoreDetails: [
-    { label: 'Rang', score: 15, max: 15, rawValue: '#1' }, { label: 'Momentum', score: 20, max: 25, rawValue: '+8 places' },
-    { label: 'Fraîcheur', score: 20, max: 20, rawValue: 'Nouveau' }, { label: 'Volume', score: 12, max: 15, rawValue: '120M vues' },
-    { label: 'Qualité', score: 20, max: 25, rawValue: '600K vues/vidéo' },
-  ], sparkline: [0.2, 0.3, 0.5, 0.4, 0.7, 0.9, 1.0], color: 'strong' },
-  { rank: 2, name: '#dailyhacks', score: 52, scoreDetails: [
-    { label: 'Rang', score: 12, max: 15, rawValue: '#2' }, { label: 'Momentum', score: 10, max: 25, rawValue: '+1 place' },
-    { label: 'Fraîcheur', score: 8, max: 20, rawValue: 'Existant' }, { label: 'Volume', score: 9, max: 15, rawValue: '45M vues' },
-    { label: 'Qualité', score: 13, max: 25, rawValue: '150K vues/vidéo' },
-  ], sparkline: [0.3, 0.4, 0.3, 0.5, 0.6, 0.5, 0.7], color: 'normal' },
-  { rank: 3, name: '#techreview', score: 30, scoreDetails: [
-    { label: 'Rang', score: 8, max: 15, rawValue: '#3' }, { label: 'Momentum', score: 2, max: 25, rawValue: '-3 places' },
-    { label: 'Fraîcheur', score: 4, max: 20, rawValue: 'Existant' }, { label: 'Volume', score: 6, max: 15, rawValue: '5M vues' },
-    { label: 'Qualité', score: 10, max: 25, rawValue: '25K vues/vidéo' },
-  ], sparkline: [0.6, 0.5, 0.4, 0.3, 0.4, 0.3, 0.2], color: 'fading' },
-  { rank: 4, name: '#slowliving', score: 92, scoreDetails: [
-    { label: 'Rang', score: 12, max: 15, rawValue: '#4' }, { label: 'Momentum', score: 25, max: 25, rawValue: '+15 places' },
-    { label: 'Fraîcheur', score: 20, max: 20, rawValue: 'Nouveau' }, { label: 'Volume', score: 15, max: 15, rawValue: '2B vues' },
-    { label: 'Qualité', score: 20, max: 25, rawValue: '800K vues/vidéo' },
-  ], sparkline: [0.1, 0.2, 0.4, 0.5, 0.8, 0.9, 1.0], color: 'spike' },
-  { rank: 5, name: '#traveldiaries', score: 68, scoreDetails: [
-    { label: 'Rang', score: 8, max: 15, rawValue: '#5' }, { label: 'Momentum', score: 15, max: 25, rawValue: '+3 places' },
-    { label: 'Fraîcheur', score: 14, max: 20, rawValue: 'Existant' }, { label: 'Volume', score: 12, max: 15, rawValue: '200M vues' },
-    { label: 'Qualité', score: 19, max: 25, rawValue: '400K vues/vidéo' },
-  ], sparkline: [0.4, 0.5, 0.6, 0.5, 0.7, 0.8, 0.7], color: 'strong' },
+  buildMockHashtag({ rank: 1, name: '#fruitstory', viewCount: 120_000_000, videoCount: 200, rankDiff: 8, markedAsNew: true,
+    sparkline: [0.2, 0.3, 0.5, 0.4, 0.7, 0.9, 1.0], color: 'strong' }),
+  buildMockHashtag({ rank: 2, name: '#dailyhacks', viewCount: 45_000_000, videoCount: 300, rankDiff: 1, markedAsNew: false,
+    sparkline: [0.3, 0.4, 0.3, 0.5, 0.6, 0.5, 0.7], color: 'normal' }),
+  buildMockHashtag({ rank: 3, name: '#techreview', viewCount: 5_000_000, videoCount: 200, rankDiff: -3, markedAsNew: false,
+    sparkline: [0.6, 0.5, 0.4, 0.3, 0.4, 0.3, 0.2], color: 'fading' }),
+  buildMockHashtag({ rank: 4, name: '#slowliving', viewCount: 2_000_000_000, videoCount: 2500, rankDiff: 15, markedAsNew: true,
+    sparkline: [0.1, 0.2, 0.4, 0.5, 0.8, 0.9, 1.0], color: 'spike' }),
+  buildMockHashtag({ rank: 5, name: '#traveldiaries', viewCount: 200_000_000, videoCount: 500, rankDiff: 3, markedAsNew: false,
+    sparkline: [0.4, 0.5, 0.6, 0.5, 0.7, 0.8, 0.7], color: 'strong' }),
 ]
 
 const MOCK_IMPORTED_VIDEO = {
@@ -152,11 +144,16 @@ function TabHashtags() {
         }
         const name = item.name || item.title || ''
         const { total: score, details: scoreDetails } = calculateTrendScore(trend)
+        const viewsPerVideo = trend.videoCount > 0 ? Math.round(trend.viewCount / trend.videoCount) : 0
         return {
           rank: trend.rank,
           name: name.startsWith('#') ? name : `#${name}`,
           score,
           scoreDetails,
+          viewCount: trend.viewCount,
+          viewsPerVideo,
+          rankDiff: trend.rankDiff,
+          markedAsNew: trend.markedAsNew,
           sparkline: extractSparkline(trend.trendingHistogram),
           color: getSparklineColor(trend.trendingHistogram),
           raw: item,
@@ -306,50 +303,96 @@ function TabHashtags() {
       {/* En-têtes colonnes */}
       {results.length > 0 && (
         <>
-          <div className="mt-8 grid grid-cols-[1fr_120px_70px_100px] items-center px-4">
-            <span className="text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-widest">
-              Rang + Hashtag
-            </span>
-            <span className="text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-widest text-center">
-              Tendance<br />7j
-            </span>
-            <span className="text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-widest text-center">
-              Score
-            </span>
-            <span className="text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-widest text-right">
-              Action
-            </span>
+          <div className="mt-8 grid grid-cols-[36px_1fr_75px_85px_100px_110px_56px_90px] items-center px-5 gap-2">
+            <span className="text-[9px] font-body font-semibold text-on-surface-variant uppercase tracking-widest">#</span>
+            <span className="text-[9px] font-body font-semibold text-on-surface-variant uppercase tracking-widest">Hashtag</span>
+            <span className="text-[9px] font-body font-semibold text-on-surface-variant uppercase tracking-widest text-right">Vues</span>
+            <span className="text-[9px] font-body font-semibold text-on-surface-variant uppercase tracking-widest text-right hidden xl:block">Vues/vid</span>
+            <span className="text-[9px] font-body font-semibold text-on-surface-variant uppercase tracking-widest text-center">Momentum</span>
+            <span className="text-[9px] font-body font-semibold text-on-surface-variant uppercase tracking-widest text-center">Tendance 7j</span>
+            <span className="text-[9px] font-body font-semibold text-on-surface-variant uppercase tracking-widest text-center">Score</span>
+            <span className="text-[9px] font-body font-semibold text-on-surface-variant uppercase tracking-widest text-right">Action</span>
           </div>
 
           {/* Liste hashtags */}
           <div className="mt-3 space-y-2">
-            {results.map((tag, i) => (
-              <div
-                key={`${tag.name}-${i}`}
-                className="bg-surface-container-lowest rounded-xl px-6 py-5 shadow-ambient grid grid-cols-[1fr_120px_70px_100px] items-center"
-              >
-                <div className="flex items-center gap-4">
-                  <span className="text-sm font-body text-on-surface-variant/50 w-6">
+            {results.map((tag, i) => {
+              const vc = tag.viewCount || 0
+              const vpv = tag.viewsPerVideo || 0
+              const rd = tag.rankDiff || 0
+              const isNew = tag.markedAsNew || false
+              return (
+                <div
+                  key={`${tag.name}-${i}`}
+                  className="bg-surface-container-lowest rounded-xl px-5 py-4 shadow-ambient grid grid-cols-[36px_1fr_75px_85px_100px_110px_56px_90px] items-center gap-2"
+                >
+                  {/* Rang */}
+                  <span className="text-sm font-body text-on-surface-variant/50">
                     #{tag.rank}
                   </span>
-                  <span className="font-headline font-black text-lg text-on-surface tracking-tight">
+
+                  {/* Hashtag */}
+                  <span className="font-headline font-black text-base text-on-surface tracking-tight truncate">
                     {tag.name}
                   </span>
+
+                  {/* Vues */}
+                  <span className={`text-sm font-body font-medium text-right ${
+                    vc >= 5_000_000 ? 'text-green-600' : vc >= 1_000_000 ? 'text-orange-500' : 'text-on-surface-variant'
+                  }`}>
+                    {formatNumber(vc)}
+                  </span>
+
+                  {/* Vues/vidéo */}
+                  <span className={`text-sm font-body font-medium text-right hidden xl:block ${
+                    vpv >= 100_000 ? 'text-green-600' : vpv >= 50_000 ? 'text-orange-500' : 'text-on-surface-variant'
+                  }`}>
+                    {formatNumber(vpv)}
+                  </span>
+
+                  {/* Momentum */}
+                  <div className="flex items-center justify-center gap-1">
+                    {isNew ? (
+                      <span className="bg-green-100 text-green-700 text-[9px] font-body font-bold px-2 py-0.5 rounded-full uppercase">New</span>
+                    ) : rd > 5 ? (
+                      <span className="flex items-center gap-0.5 text-green-600 font-body text-sm font-medium">
+                        <TrendingUp size={14} strokeWidth={2} /> +{rd}
+                      </span>
+                    ) : rd > 0 ? (
+                      <span className="flex items-center gap-0.5 text-orange-500 font-body text-sm font-medium">
+                        <TrendingUp size={14} strokeWidth={2} /> +{rd}
+                      </span>
+                    ) : rd === 0 ? (
+                      <span className="flex items-center gap-0.5 text-on-surface-variant/40 font-body text-sm">
+                        <Minus size={14} strokeWidth={2} /> 0
+                      </span>
+                    ) : (
+                      <span className="flex items-center gap-0.5 text-red-500 font-body text-sm font-medium">
+                        <TrendingDown size={14} strokeWidth={2} /> {rd}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Sparkline */}
+                  <div className="flex justify-center">
+                    <Sparkline data={tag.sparkline} color={tag.color} />
+                  </div>
+
+                  {/* Score */}
+                  <div className="flex justify-center">
+                    <ScoreCircle score={tag.score} details={tag.scoreDetails} scoreType="trend" />
+                  </div>
+
+                  {/* Action */}
+                  <div className="flex justify-end">
+                    <button className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-body font-medium text-on-surface-variant bg-surface-container hover:bg-surface-container-high transition-colors">
+                      Explorer
+                      <ArrowRight size={12} strokeWidth={1.5} />
+                    </button>
+                  </div>
                 </div>
-                <div className="flex justify-center">
-                  <Sparkline data={tag.sparkline} color={tag.color} />
-                </div>
-                <div className="flex justify-center">
-                  <ScoreCircle score={tag.score} details={tag.scoreDetails} scoreType="trend" />
-                </div>
-                <div className="flex justify-end">
-                  <button className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-body font-medium text-on-surface-variant bg-surface-container hover:bg-surface-container-high transition-colors">
-                    Explorer
-                    <ArrowRight size={14} strokeWidth={1.5} />
-                  </button>
-                </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
         </>
       )}
