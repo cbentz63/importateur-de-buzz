@@ -71,7 +71,7 @@ export async function runTrendsScraper({ country = 'FR', count = 5 }) {
  * Lance le TikTok Scraper (clockworks/tiktok-scraper) pour recherche par hashtags ou mots-clés.
  * Retourne { runId, error }
  */
-export async function runTikTokScraper({ hashtags, searchQueries, resultsPerPage = 10, proxyCountryCode = 'FR' }) {
+export async function runTikTokScraper({ hashtags, searchQueries, resultsPerPage = 10, proxyCountryCode = 'FR', searchSorting, searchDatePosted }) {
   const token = getApifyToken()
   if (!token) return { runId: null, error: 'Token Apify non configuré.' }
 
@@ -79,6 +79,8 @@ export async function runTikTokScraper({ hashtags, searchQueries, resultsPerPage
     const body = { resultsPerPage, proxyCountryCode }
     if (hashtags) body.hashtags = hashtags
     if (searchQueries) body.searchQueries = searchQueries
+    if (searchSorting !== undefined) body.searchSorting = Number(searchSorting)
+    if (searchDatePosted !== undefined && searchDatePosted !== '') body.searchDatePosted = String(searchDatePosted)
 
     const res = await fetch(
       `${APIFY_BASE}/acts/clockworks~tiktok-scraper/runs?token=${token}`,

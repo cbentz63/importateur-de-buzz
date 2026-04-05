@@ -81,6 +81,7 @@ export default function Videos() {
 
   const liveData = location.state?.videos
   const source = location.state?.source || '#fruitstory'
+  const sourceType = location.state?.sourceType || 'hashtag' // 'hashtag' | 'search'
   const videoList = liveData || MOCK_VIDEOS
   const isLive = !!liveData
 

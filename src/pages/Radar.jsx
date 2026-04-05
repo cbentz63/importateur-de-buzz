@@ -594,18 +594,151 @@ function TabHashtags() {
 // ─── Onglet Mots-clés ───
 
 function TabKeywords() {
+  const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const [country, setCountry] = useState('FR')
   const [sort, setSort] = useState('1')
   const [period, setPeriod] = useState('0')
   const [count, setCount] = useState('10')
-  const [hasSearched, setHasSearched] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [loadingMsg, setLoadingMsg] = useState('')
+  const [error, setError] = useState('')
 
   const selectClass = "px-4 py-3 rounded-lg bg-surface-container-highest/50 font-body text-sm text-on-surface appearance-none outline-none focus:ring-2 focus:ring-primary/40 transition-all cursor-pointer"
 
-  const handleSearch = () => {
+  // Mapper les valeurs de période vers le format Apify
+  const periodToApify = { '0': '', '1': '1', '2': '7', '3': '30', '4': '90', '5': '180' }
+
+  const handleSearch = async () => {
     if (!query.trim()) return
-    setHasSearched(true)
+    setError('')
+
+    if (!hasApifyToken()) {
+      setError('TOKEN_MISSING')
+      return
+    }
+
+    setLoading(true)
+    setLoadingMsg('Lancement de la recherche...')
+
+    // 1. Lancer le TikTok Scraper en mode search
+    const { runId, error: runError } = await runTikTokScraper({
+      searchQueries: [query.trim()],
+      resultsPerPage: parseInt(count),
+      proxyCountryCode: country,
+      searchSorting: sort,
+      searchDatePosted: periodToApify[period] || '',
+    })
+    if (runError) { setError(runError); setLoading(false); return }
+
+    // 2. Attendre
+    setLoadingMsg('Recherche en cours — analyse des vidéos...')
+    const { status, datasetId, error: waitError } = await waitForRun(runId)
+    if (waitError || status !== 'SUCCEEDED') {
+      setError(waitError || `Recherche échouée (${status})`)
+      setLoading(false)
+      return
+    }
+
+    // 3. Récupérer les résultats
+    setLoadingMsg('Récupération des résultats...')
+    const { items, error: dataError } = await getDataset(datasetId)
+    if (dataError || !items || items.length === 0) {
+      setError(dataError || 'Aucune vidéo trouvée pour ce mot-clé.')
+      setLoading(false)
+      return
+    }
+
+    console.log('[Keywords] Données brutes Apify:', items.length, 'items. Premier:', items[0])
+
+    // 4. Mapper les vidéos (même mapping que Explorer dans TabHashtags)
+    const videos = items.map((v, idx) => {
+      const views = Number(v.playCount ?? v.views ?? v.videoMeta?.playCount ?? 0)
+      const likes = Number(v.diggCount ?? v.likes ?? v.videoMeta?.diggCount ?? 0)
+      const comments = Number(v.commentCount ?? v.comments ?? 0)
+      const shares = Number(v.shareCount ?? v.shares ?? 0)
+      const saves = Number(v.collectCount ?? v.saves ?? 0)
+      const followers = Number(v.authorMeta?.fans ?? v.author?.fans ?? 0)
+      const { total: score, details: scoreDetails } = calculatePriorityScore({ views, likes, comments, shares, saves, followers })
+
+      return {
+        id: v.id || `v-${idx}`,
+        account: v.authorMeta?.name ? `@${v.authorMeta.name}` : (v.author?.uniqueId ? `@${v.author.uniqueId}` : 'Inconnu'),
+        subtitle: v.authorMeta?.nickName || v.author?.nickname || '',
+        views, likes, shares, saves, comments, followers,
+        score, scoreDetails, enriched: followers > 0,
+        thumbnail: v.videoMeta?.coverUrl || v.covers?.default || v.video?.cover || null,
+        caption: v.text || v.desc || '',
+        duration: v.videoMeta?.duration || v.video?.duration || 0,
+        createTime: v.createTime || v.created || null,
+        musicId: v.musicMeta?.musicId || null,
+        musicName: v.musicMeta?.musicName || null,
+        musicAuthor: v.musicMeta?.musicAuthor || null,
+        musicOriginal: v.musicMeta?.musicOriginal ?? null,
+        videoUrl: v.webVideoUrl || v.video?.playAddr || null,
+        hashtags: v.hashtags || [],
+        raw: v,
+      }
+    }).sort((a, b) => b.score - a.score)
+
+    // 5. Sauvegarder dans Supabase
+    const supabase = getSupabase()
+    if (supabase && videos.length > 0) {
+      try {
+        const { data: topicData } = await supabase
+          .from('search_topics')
+          .insert({
+            search_query: query.trim(),
+            country,
+            max_results: parseInt(count),
+            search_sorting: parseInt(sort),
+            search_date_posted: parseInt(period),
+            status: 'done',
+            results_count: videos.length,
+            source_type: 'manual',
+            scraped_at: new Date().toISOString(),
+            last_run_at: new Date().toISOString(),
+            apify_run_id: runId,
+            apify_dataset_id: datasetId,
+          })
+          .select('id')
+          .single()
+
+        if (topicData?.id) {
+          const candidates = videos.map(v => ({
+            search_topic_id: topicData.id,
+            video_external_id: v.raw.id || null,
+            clean_url: v.videoUrl,
+            thumbnail_url: v.thumbnail,
+            account: v.account,
+            followers: v.followers,
+            views: v.views,
+            likes: v.likes,
+            comments: v.comments,
+            shares: v.shares,
+            saves: v.saves,
+            engagement_rate: v.views > 0 ? ((v.likes + v.comments + v.shares + v.saves) / v.views) * 100 : 0,
+            priority_score: v.score,
+            is_enriched: v.enriched,
+            caption: v.caption,
+            duration: v.duration,
+            music_id: v.musicId,
+            music_name: v.musicName,
+            music_author: v.musicAuthor,
+            music_original: v.musicOriginal,
+            hashtags: v.raw.hashtags?.map(h => h.name || h).join(', ') || null,
+            scraped_at: new Date().toISOString(),
+          }))
+          await supabase.from('video_candidates').insert(candidates)
+        }
+      } catch {
+        // Supabase optionnel
+      }
+    }
+
+    // 6. Naviguer vers la page Vidéos
+    setLoading(false)
+    navigate('/videos', { state: { videos, source: `🔍 ${query.trim()}`, sourceType: 'search' } })
   }
 
   return (
@@ -676,17 +809,47 @@ function TabKeywords() {
         <div className="mt-5 flex items-center justify-end">
           <button
             onClick={handleSearch}
-            disabled={!query.trim()}
+            disabled={!query.trim() || loading}
             className="flex items-center gap-2 bg-primary hover:bg-primary/90 disabled:opacity-40 disabled:cursor-not-allowed text-on-primary font-body font-medium text-sm px-6 py-3 rounded-lg transition-colors"
           >
-            <Search size={16} strokeWidth={1.5} />
-            Rechercher
+            {loading ? (
+              <><Loader2 size={16} className="animate-spin" /> Recherche en cours...</>
+            ) : (
+              <><Search size={16} strokeWidth={1.5} /> Rechercher</>
+            )}
           </button>
         </div>
       </div>
 
-      {/* État vide */}
-      {!hasSearched && (
+      {/* Message chargement */}
+      {loading && (
+        <div className="mt-4 flex items-center gap-2 px-2">
+          <Loader2 size={14} className="animate-spin text-primary" />
+          <p className="text-xs text-on-surface-variant font-body">{loadingMsg}</p>
+        </div>
+      )}
+
+      {/* Erreurs */}
+      {error === 'TOKEN_MISSING' && (
+        <div className="mt-4 bg-orange-50 rounded-xl p-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <AlertCircle size={16} className="text-orange-500" />
+            <p className="text-sm text-orange-800 font-body">Configurez votre clé API Apify pour rechercher.</p>
+          </div>
+          <button onClick={() => navigate('/settings')} className="flex items-center gap-1.5 text-sm font-body font-medium text-primary hover:text-primary/80 transition-colors">
+            <SettingsIcon size={14} strokeWidth={1.5} /> Settings
+          </button>
+        </div>
+      )}
+      {error && error !== 'TOKEN_MISSING' && (
+        <div className="mt-4 bg-error-container rounded-xl p-4 flex items-center gap-2">
+          <AlertCircle size={16} className="text-error" />
+          <p className="text-sm text-on-error-container font-body">{error}</p>
+        </div>
+      )}
+
+      {/* État vide (seulement si pas loading et pas d'erreur) */}
+      {!loading && !error && (
         <div className="mt-16 flex flex-col items-center justify-center text-center">
           <div className="w-20 h-20 rounded-full bg-surface-container flex items-center justify-center mb-6">
             <Search size={32} strokeWidth={1.5} className="text-on-surface-variant/30" />
@@ -699,20 +862,6 @@ function TabKeywords() {
           </p>
         </div>
       )}
-
-      {/* Footer */}
-      <div className="mt-10 flex items-center justify-between px-2">
-        <div className="flex items-center gap-2">
-          <div className="w-2 h-2 rounded-full bg-green-500" />
-          <p className="text-xs text-on-surface-variant/50 font-body">
-            Dernière mise à jour : il y a 2h
-          </p>
-        </div>
-        <button className="flex items-center gap-1.5 text-xs font-body font-semibold text-on-surface-variant uppercase tracking-wider hover:text-on-surface transition-colors">
-          <RefreshCw size={14} strokeWidth={1.5} />
-          Rafraîchir
-        </button>
-      </div>
     </div>
   )
 }
