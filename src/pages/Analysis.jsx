@@ -3,7 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import { Download, Rocket, Eye, Loader2, CheckCircle2, XCircle, ChevronDown, ChevronRight, Copy, Check, Sparkles, ExternalLink } from 'lucide-react'
 import ScoreCircle from '../components/ScoreCircle'
 import { runAnalysisPipeline } from '../utils/gemini'
-import { getLabel, getIcon, getSectionOrder, META_KEYS } from '../config/label-mappings'
+import { getLabel, getIcon, getSectionOrder, META_KEYS, RENDERED_KEYS, filterDuplicateEnFr } from '../config/label-mappings'
 import ViralityScore from '../components/report/ViralityScore'
 import TensionArc from '../components/report/TensionArc'
 import CharacterCard from '../components/report/CharacterCard'
@@ -33,14 +33,14 @@ function AnalysisStepper({ step }) {
       <div className="relative pl-8">
         {steps.map((label, i) => (
           <div key={i} className="relative pb-5 last:pb-0">
-            {i < steps.length - 1 && <div className={`absolute left-[-20px] top-7 w-0.5 h-full ${i < step.index ? 'bg-green-500' : i === step.index ? 'bg-primary/30' : 'border-l-2 border-dashed border-outline-variant/20'}`} />}
+            {i < steps.length - 1 && <div className={`absolute left-[-20px] top-7 w-0.5 h-full ${i < step.index ? 'bg-green-500' : i === step.index ? 'bg-rp-accent/30' : 'border-l-2 border-dashed border-rp-border'}`} />}
             <div className="absolute left-[-32px] top-0.5">
               {i < step.index ? <div className="w-6 h-6 rounded-full bg-green-500 flex items-center justify-center"><CheckCircle2 size={14} className="text-white" /></div>
-                : i === step.index ? <div className="w-6 h-6 rounded-full bg-primary flex items-center justify-center"><Loader2 size={14} className="text-white animate-spin" /></div>
-                : <div className="w-6 h-6 rounded-full bg-surface-container-high" />}
+                : i === step.index ? <div className="w-6 h-6 rounded-full bg-rp-accent flex items-center justify-center"><Loader2 size={14} className="text-white animate-spin" /></div>
+                : <div className="w-6 h-6 rounded-full bg-rp-bg3" />}
             </div>
-            <p className={`text-sm font-body ${i < step.index ? 'text-green-600' : i === step.index ? 'text-on-surface font-medium' : 'text-on-surface-variant/40'}`}>
-              {label}{i === step.index && step.extra && <span className="ml-1 text-primary">({step.extra})</span>}
+            <p className={`text-sm font-rp ${i < step.index ? 'text-green-600' : i === step.index ? 'text-rp-text font-medium' : 'text-rp-muted/60'}`}>
+              {label}{i === step.index && step.extra && <span className="ml-1 text-rp-accent">({step.extra})</span>}
             </p>
           </div>
         ))}
@@ -86,13 +86,13 @@ function CopyBlock({ text, label }) {
 function RenderMarkdown({ text }) {
   if (!text) return null
   const html = text
-    .replace(/^# (.+)$/gm, '<h1 class="font-bold text-2xl tracking-tight mt-4 mb-3" style="color:var(--text-primary)">$1</h1>')
-    .replace(/^## (.+)$/gm, '<h2 class="font-bold text-lg tracking-tight mt-6 mb-2" style="color:var(--text-primary)">$1</h2>')
-    .replace(/^### (.+)$/gm, '<h3 class="font-semibold text-base mt-4 mb-1" style="color:var(--text-primary)">$1</h3>')
+    .replace(/^# (.+)$/gm, '<h1 class="font-bold text-2xl tracking-tight mt-4 mb-3" style="color:var(--text-rp-accent)">$1</h1>')
+    .replace(/^## (.+)$/gm, '<h2 class="font-bold text-lg tracking-tight mt-6 mb-2" style="color:var(--text-rp-accent)">$1</h2>')
+    .replace(/^### (.+)$/gm, '<h3 class="font-semibold text-base mt-4 mb-1" style="color:var(--text-rp-accent)">$1</h3>')
     .replace(/`([^`]+)`/g, '<code class="px-1.5 py-0.5 rounded text-xs" style="background:var(--bg-tertiary);color:var(--accent-cyan)">$1</code>')
-    .replace(/\*\*(.+?)\*\*/g, '<strong style="color:var(--text-primary);font-weight:600">$1</strong>')
+    .replace(/\*\*(.+?)\*\*/g, '<strong style="color:var(--text-rp-accent);font-weight:600">$1</strong>')
     .replace(/^- (.+)$/gm, '<li class="ml-4 mb-1">$1</li>')
-    .replace(/^(\d+)\. (.+)$/gm, '<li class="ml-4 mb-1"><strong style="color:var(--text-primary)">$1.</strong> $2</li>')
+    .replace(/^(\d+)\. (.+)$/gm, '<li class="ml-4 mb-1"><strong style="color:var(--text-rp-accent)">$1.</strong> $2</li>')
     .replace(/✅/g, '<span style="color:var(--accent-success)">✅</span>')
     .replace(/❌/g, '<span style="color:var(--accent-danger)">❌</span>')
     .replace(/\n/g, '<br />')
@@ -130,9 +130,11 @@ function RenderValue({ value }) {
 
 function RenderObject({ data }) {
   if (!data || typeof data !== 'object') return null
+  const entries = Object.entries(data).filter(([k]) => k !== 'confidence' && !META_KEYS.includes(k))
+  const filtered = filterDuplicateEnFr(entries)
   return (
     <div className="space-y-2">
-      {Object.entries(data).filter(([k]) => k !== 'confidence').map(([key, val]) => (
+      {filtered.map(([key, val]) => (
         <div key={key}>
           <span className="text-[10px] font-rp font-semibold text-rp-muted uppercase tracking-wider">{getLabel(key)}</span>
           <div className="font-rp text-sm mt-0.5">
@@ -189,9 +191,11 @@ export default function Analysis() {
 
   if (!video) {
     return (
+      <div className="report-dark -m-8 p-8 min-h-screen">
       <div className="max-w-4xl mx-auto py-12 text-center">
-        <p className="text-on-surface-variant font-body">Aucune vidéo sélectionnée.</p>
-        <button onClick={() => navigate('/videos')} className="mt-4 text-primary font-body font-medium hover:underline">Retour aux vidéos</button>
+        <p className="text-rp-muted font-rp">Aucune vidéo sélectionnée.</p>
+        <button onClick={() => navigate('/videos')} className="mt-4 text-rp-accent font-rp font-medium hover:underline">Retour aux vidéos</button>
+      </div>
       </div>
     )
   }
@@ -199,38 +203,44 @@ export default function Analysis() {
   // Séparer les sections de contenu des métadonnées
   const a = analysis || {}
   const metaData = {}
+  const allEntries = Object.entries(a)
+  const allKeys = allEntries.map(([k]) => k)
   const sections = []
-  for (const [key, val] of Object.entries(a)) {
+  for (const [key, val] of allEntries) {
     if (META_KEYS.includes(key)) { metaData[key] = val; continue }
+    if (RENDERED_KEYS.includes(key)) continue // déjà rendu par composant dédié
     if (val === null || val === undefined) continue
-    if (typeof val === 'string' && key.endsWith('_confidence')) { continue } // confiance traitée avec sa section
+    if (typeof val === 'string' && key.endsWith('_confidence')) continue
+    // Filtrer les doublons EN/FR au niveau section
+    if (key.endsWith('_en') && allKeys.includes(key.replace(/_en$/, '_fr'))) continue
     sections.push({ key, label: getLabel(key), icon: getIcon(key), order: getSectionOrder(key), data: val, confidence: typeof val === 'object' && !Array.isArray(val) ? val.confidence : a[`${key}_confidence`] })
   }
   const humanReview = a.sections_requiring_human_review
 
   return (
-    <div className="max-w-4xl">
+    <div className="report-dark -m-8 p-8 min-h-screen">
+    <div className="max-w-4xl mx-auto">
       {/* Breadcrumb */}
-      <div className="flex items-center gap-1 text-xs font-body uppercase tracking-wider mb-1">
-        <button onClick={() => navigate('/videos')} className="text-on-surface-variant/50 hover:text-primary transition-colors">Vidéos</button>
-        <span className="text-on-surface-variant/30">&gt;</span>
-        <span className="text-on-surface-variant/50">{video.account}</span>
-        <span className="text-on-surface-variant/30">&gt;</span>
-        <span className="text-on-surface-variant font-medium">Rapport d'analyse</span>
+      <div className="flex items-center gap-1 text-xs font-rp uppercase tracking-wider mb-1">
+        <button onClick={() => navigate('/videos')} className="text-rp-muted hover:text-rp-accent transition-colors">Vidéos</button>
+        <span className="text-rp-muted/40">&gt;</span>
+        <span className="text-rp-muted">{video.account}</span>
+        <span className="text-rp-muted/40">&gt;</span>
+        <span className="text-rp-text2 font-medium">Rapport d'analyse</span>
       </div>
 
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
-        <h1 className="font-headline font-black text-3xl text-on-surface tracking-tight">ANALYSE MARKETING</h1>
+        <h1 className="font-rp font-bold text-3xl text-rp-text tracking-tight">ANALYSE MARKETING</h1>
         {analysis && (
           <div className="flex items-center gap-3">
             <button onClick={() => {
               const blob = new Blob([summary || JSON.stringify(analysis, null, 2)], { type: 'text/markdown' })
               const el = document.createElement('a'); el.href = URL.createObjectURL(blob); el.download = `analyse-${video.account}.md`; el.click()
-            }} className="flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-body font-medium text-on-surface-variant hover:bg-surface-container transition-colors" style={{ border: '1.5px solid #d0d0d0' }}>
+            }} className="flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-rp font-medium text-rp-text2 hover:bg-rp-bg3 transition-colors border border-rp-border">
               <Download size={16} /> Télécharger MD
             </button>
-            <button onClick={() => navigate('/clone')} className="flex items-center gap-2 bg-primary hover:bg-primary/90 text-on-primary font-body font-medium text-sm px-4 py-2.5 rounded-lg transition-colors">
+            <button onClick={() => navigate('/clone')} className="flex items-center gap-2 bg-rp-accent hover:bg-rp-accent/90 text-white font-rp font-medium text-sm px-4 py-2.5 rounded-lg transition-colors">
               <Rocket size={16} /> Recréer le Buzz
             </button>
           </div>
@@ -238,18 +248,18 @@ export default function Analysis() {
       </div>
 
       {/* Card récap vidéo */}
-      <div className="bg-surface-container-lowest rounded-xl p-5 shadow-ambient flex items-center justify-between mb-6">
+      <div className="bg-rp-bg2 rounded-2xl p-5 border border-rp-border flex items-center justify-between mb-6">
         <div className="flex items-center gap-4">
-          {video.thumbnail ? <img src={video.thumbnail} alt="" className="w-14 h-20 rounded-xl object-cover shrink-0" /> : <div className="w-14 h-20 rounded-xl bg-surface-container flex items-center justify-center shrink-0">🎬</div>}
+          {video.thumbnail ? <img src={video.thumbnail} alt="" className="w-14 h-20 rounded-xl object-cover shrink-0" /> : <div className="w-14 h-20 rounded-xl bg-rp-bg3 flex items-center justify-center shrink-0">🎬</div>}
           <div className="flex items-center gap-4 flex-wrap">
-            <span className="font-body font-medium text-sm text-on-surface">{video.account}</span>
-            {video.videoUrl && <a href={video.videoUrl} target="_blank" rel="noopener noreferrer" className="text-on-surface-variant/30 hover:text-primary transition-colors"><ExternalLink size={13} /></a>}
-            <span className="flex items-center gap-1 text-sm text-on-surface-variant font-body"><Eye size={14} /> {formatNumber(video.views)} vues</span>
-            {metaData.video_length_sec && <span className="text-sm text-on-surface-variant font-body">{metaData.video_length_sec}s</span>}
+            <span className="font-rp font-medium text-sm text-on-surface">{video.account}</span>
+            {video.videoUrl && <a href={video.videoUrl} target="_blank" rel="noopener noreferrer" className="text-rp-muted/40 hover:text-rp-accent transition-colors"><ExternalLink size={13} /></a>}
+            <span className="flex items-center gap-1 text-sm text-rp-text2 font-rp"><Eye size={14} /> {formatNumber(video.views)} vues</span>
+            {metaData.video_length_sec && <span className="text-sm text-rp-text2 font-rp">{metaData.video_length_sec}s</span>}
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-widest">Score</span>
+          <span className="text-[10px] font-rp font-semibold text-rp-text2 uppercase tracking-widest">Score</span>
           <ScoreCircle score={video.score} size={42} details={video.scoreDetails} scoreType="priority" />
         </div>
       </div>
@@ -257,13 +267,13 @@ export default function Analysis() {
       {/* Bandeau cache Supabase */}
       {isCached && !analyzing && (
         <div className="bg-tertiary/10 rounded-xl px-5 py-3 mb-4 flex items-center justify-between">
-          <p className="text-sm font-body text-tertiary">
+          <p className="text-sm font-rp text-tertiary">
             📋 Analyse chargée depuis le cache
             {cachedAt && <span className="text-tertiary/60 ml-1">— {new Date(cachedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</span>}
           </p>
           <button
             onClick={() => startAnalysis(true)}
-            className="flex items-center gap-1.5 text-sm font-body font-medium text-tertiary hover:text-tertiary/80 transition-colors"
+            className="flex items-center gap-1.5 text-sm font-rp font-medium text-tertiary hover:text-tertiary/80 transition-colors"
           >
             🔄 Relancer l'analyse
           </button>
@@ -273,11 +283,11 @@ export default function Analysis() {
       {analyzing && <AnalysisStepper step={step} />}
 
       {error && !analyzing && (
-        <div className="bg-error-container rounded-xl p-5 mb-6 flex items-start gap-3">
-          <XCircle size={18} className="text-error shrink-0 mt-0.5" />
+        <div className="bg-rp-danger/10 border border-rp-danger/20 rounded-xl p-5 mb-6 flex items-start gap-3">
+          <XCircle size={18} className="text-rp-danger shrink-0 mt-0.5" />
           <div>
-            <p className="text-sm text-on-error-container font-body font-medium">{error}</p>
-            <button onClick={startAnalysis} className="mt-2 text-xs text-primary font-body font-medium hover:underline">Réessayer l'analyse</button>
+            <p className="text-sm text-rp-danger font-rp font-medium">{error}</p>
+            <button onClick={startAnalysis} className="mt-2 text-xs text-rp-accent font-rp font-medium hover:underline">Réessayer l'analyse</button>
           </div>
         </div>
       )}
@@ -288,7 +298,7 @@ export default function Analysis() {
           <div className="flex items-center gap-6 mb-6">
             {['autopsy', 'technical', 'cloning'].map(tab => (
               <button key={tab} onClick={() => setActiveTab(tab)}
-                className={`font-body text-sm pb-2 transition-colors ${activeTab === tab ? 'text-primary font-semibold border-b-2 border-primary' : 'text-on-surface-variant hover:text-on-surface'}`}>
+                className={`font-rp text-sm pb-2 transition-colors ${activeTab === tab ? 'text-rp-accent font-semibold border-b-2 border-rp-accent' : 'text-rp-text2 hover:text-rp-text'}`}>
                 {tab === 'autopsy' ? 'Autopsie du Buzz' : tab === 'technical' ? 'Rapport technique' : 'Prompts de recréation'}
               </button>
             ))}
@@ -296,7 +306,7 @@ export default function Analysis() {
 
           {/* ─── Onglet 1 : Autopsie du Buzz ─── */}
           {activeTab === 'autopsy' && (
-            <div className="report-dark rounded-2xl p-6 space-y-4">
+            <div className="space-y-4">
               {summary ? (
                 <div className="bg-rp-bg2 rounded-2xl p-8 border border-rp-border">
                   <div className="flex items-center justify-between mb-6">
@@ -316,7 +326,7 @@ export default function Analysis() {
 
           {/* ─── Onglet 2 : Rapport technique — rendu dynamique ─── */}
           {activeTab === 'technical' && (
-            <div className="report-dark rounded-2xl p-6 space-y-6">
+            <div className="space-y-6">
               {/* Hero : Score de viralité */}
               <ViralityScore score={video.score || 0} metadata={video} />
 
@@ -397,12 +407,13 @@ export default function Analysis() {
 
           {/* ─── Onglet 3 : Prompts de recréation ─── */}
           {activeTab === 'cloning' && (
-            <div className="report-dark rounded-2xl p-6">
+            <div className="space-y-6">
               <ClonePromptsPanel cloning={cloning} />
             </div>
           )}
         </>
       )}
+    </div>
     </div>
   )
 }

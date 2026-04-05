@@ -196,13 +196,37 @@ const FIELDS = {
   description_fr:          { label: 'Description' },
 }
 
-// ─── Clés métadonnées (pas des sections) ───
+// ─── Clés métadonnées (pas des sections — ne pas afficher en section) ───
 export const META_KEYS = [
   'video_id', 'analysis_date', 'video_length_sec',
   'number_of_scenes', 'number_of_shots',
   'sections_requiring_human_review',
   'editing_rhythm_confidence', 'duration_sec',
+  'confidence', // confiance globale → badge, pas texte
 ]
+
+// ─── Clés déjà rendues par un composant dédié ───
+export const RENDERED_KEYS = [
+  'character_analysis', 'characters', 'character_bible', // → CharacterCards
+  'visual_composition', 'scenes', 'scene_breakdown',     // → SceneCards (couleurs, kelvin)
+  'dominant_colors', 'lighting_kelvin_estimate',          // → ColorPalette / KelvinGauge
+]
+
+/**
+ * Filtre les clés EN quand la version FR existe dans un objet.
+ * Retourne les entries filtrées.
+ */
+export function filterDuplicateEnFr(entries) {
+  const keys = entries.map(([k]) => k)
+  return entries.filter(([key]) => {
+    // Si c'est une clé _en, vérifier si la version _fr existe
+    if (key.endsWith('_en')) {
+      const frKey = key.replace(/_en$/, '_fr')
+      if (keys.includes(frKey)) return false // FR existe → skip EN
+    }
+    return true
+  })
+}
 
 // ─── Fonctions d'accès ───
 
