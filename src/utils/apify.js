@@ -79,7 +79,7 @@ export async function runTikTokScraper({ hashtags, searchQueries, resultsPerPage
     const body = { resultsPerPage, proxyCountryCode }
     if (hashtags) body.hashtags = hashtags
     if (searchQueries) body.searchQueries = searchQueries
-    if (searchSorting !== undefined) body.searchSorting = Number(searchSorting)
+    if (searchSorting !== undefined) body.searchSorting = String(searchSorting)
     if (searchDatePosted !== undefined && searchDatePosted !== '') body.searchDatePosted = String(searchDatePosted)
 
     const res = await fetch(
