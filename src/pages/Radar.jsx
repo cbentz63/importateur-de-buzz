@@ -4,8 +4,8 @@ import { useNavigate } from 'react-router-dom'
 import HelpButton from '../components/HelpButton'
 import Sparkline from '../components/Sparkline'
 import ScoreCircle from '../components/ScoreCircle'
-import { hasApifyToken, runTrendsScraper, waitForRun, getDataset } from '../utils/apify'
-import { calculateTrendScore, getSparklineColor, extractSparkline } from '../utils/scoring'
+import { hasApifyToken, runTrendsScraper, runTikTokScraper, waitForRun, getDataset } from '../utils/apify'
+import { calculateTrendScore, calculatePriorityScore, getSparklineColor, extractSparkline } from '../utils/scoring'
 import { getSupabase } from '../lib/supabase'
 
 // ─── Données mockées ───
@@ -91,6 +91,132 @@ function TabHashtags() {
   const [error, setError] = useState('')
   const [lastUpdate, setLastUpdate] = useState(null)
   const [isLiveData, setIsLiveData] = useState(false)
+  const [exploringTag, setExploringTag] = useState(null) // nom du hashtag en cours d'exploration
+
+  const handleExplore = async (hashtagName) => {
+    if (!hasApifyToken()) {
+      setError('TOKEN_MISSING')
+      return
+    }
+
+    const cleanName = hashtagName.replace(/^#/, '')
+    setExploringTag(hashtagName)
+
+    try {
+      // 1. Lancer le TikTok Scraper sur ce hashtag
+      const { runId, error: runError } = await runTikTokScraper({
+        hashtags: [cleanName],
+        resultsPerPage: 10,
+        proxyCountryCode: country,
+      })
+      if (runError) { setError(runError); setExploringTag(null); return }
+
+      // 2. Attendre
+      const { status, datasetId, error: waitError } = await waitForRun(runId)
+      if (waitError || status !== 'SUCCEEDED') {
+        setError(waitError || `Exploration échouée (${status})`)
+        setExploringTag(null)
+        return
+      }
+
+      // 3. Récupérer
+      const { items, error: dataError } = await getDataset(datasetId)
+      if (dataError || !items || items.length === 0) {
+        setError(dataError || 'Aucune vidéo trouvée.')
+        setExploringTag(null)
+        return
+      }
+
+      // 4. Mapper les vidéos
+      const videos = items.map((v, idx) => {
+        const views = Number(v.playCount ?? v.views ?? v.videoMeta?.playCount ?? 0)
+        const likes = Number(v.diggCount ?? v.likes ?? v.videoMeta?.diggCount ?? 0)
+        const comments = Number(v.commentCount ?? v.comments ?? 0)
+        const shares = Number(v.shareCount ?? v.shares ?? 0)
+        const saves = Number(v.collectCount ?? v.saves ?? 0)
+        const followers = Number(v.authorMeta?.fans ?? v.author?.fans ?? 0)
+        const { total: score, details: scoreDetails } = calculatePriorityScore({ views, likes, comments, shares, saves, followers })
+
+        return {
+          id: v.id || `v-${idx}`,
+          account: v.authorMeta?.name ? `@${v.authorMeta.name}` : (v.author?.uniqueId ? `@${v.author.uniqueId}` : 'Inconnu'),
+          subtitle: v.authorMeta?.nickName || v.author?.nickname || '',
+          views, likes, shares, saves, comments, followers,
+          score, scoreDetails, enriched: followers > 0,
+          thumbnail: v.videoMeta?.coverUrl || v.covers?.default || null,
+          caption: v.text || v.desc || '',
+          duration: v.videoMeta?.duration || v.video?.duration || 0,
+          musicId: v.musicMeta?.musicId || null,
+          musicName: v.musicMeta?.musicName || null,
+          musicAuthor: v.musicMeta?.musicAuthor || null,
+          musicOriginal: v.musicMeta?.musicOriginal ?? null,
+          videoUrl: v.webVideoUrl || v.video?.playAddr || null,
+          hashtags: v.hashtags || [],
+          raw: v,
+        }
+      }).sort((a, b) => b.score - a.score)
+
+      // 5. Sauvegarder dans Supabase
+      const supabase = getSupabase()
+      if (supabase && videos.length > 0) {
+        try {
+          const { data: topicData } = await supabase
+            .from('search_topics')
+            .insert({
+              search_query: hashtagName,
+              country,
+              max_results: 10,
+              status: 'done',
+              results_count: videos.length,
+              source_type: 'from_trend',
+              scraped_at: new Date().toISOString(),
+              last_run_at: new Date().toISOString(),
+              apify_run_id: runId,
+              apify_dataset_id: datasetId,
+            })
+            .select('id')
+            .single()
+
+          if (topicData?.id) {
+            const candidates = videos.map(v => ({
+              search_topic_id: topicData.id,
+              video_external_id: v.raw.id || null,
+              clean_url: v.videoUrl,
+              thumbnail_url: v.thumbnail,
+              account: v.account,
+              followers: v.followers,
+              views: v.views,
+              likes: v.likes,
+              comments: v.comments,
+              shares: v.shares,
+              saves: v.saves,
+              engagement_rate: v.views > 0 ? ((v.likes + v.comments + v.shares + v.saves) / v.views) * 100 : 0,
+              priority_score: v.score,
+              is_enriched: v.enriched,
+              caption: v.caption,
+              duration: v.duration,
+              music_id: v.musicId,
+              music_name: v.musicName,
+              music_author: v.musicAuthor,
+              music_original: v.musicOriginal,
+              hashtags: v.raw.hashtags?.map(h => h.name || h).join(', ') || null,
+              scraped_at: new Date().toISOString(),
+            }))
+            await supabase.from('video_candidates').insert(candidates)
+          }
+        } catch {
+          // Supabase optionnel
+        }
+      }
+
+      // 6. Naviguer vers /videos avec les résultats
+      setExploringTag(null)
+      navigate('/videos', { state: { videos, source: hashtagName, country } })
+    } catch (err) {
+      setError(`Erreur inattendue : ${err.message}`)
+      setExploringTag(null)
+    }
+  }
 
   const handleScan = async () => {
     setError('')
@@ -131,43 +257,56 @@ function TabHashtags() {
     }
 
     // 4. Mapper et scorer les résultats
-    // Les données Apify peuvent être dans items directement ou dans items[0].hashtags
+    // Apify Trends Scraper peut retourner les données dans différents formats
     let rawItems = items
-    if (items.length === 1 && Array.isArray(items[0]?.hashtags)) {
-      rawItems = items[0].hashtags
-    } else if (items.length === 1 && Array.isArray(items[0]?.data)) {
-      rawItems = items[0].data
+
+    // Dépiler si les données sont imbriquées
+    if (rawItems.length === 1 && typeof rawItems[0] === 'object') {
+      const first = rawItems[0]
+      if (Array.isArray(first.hashtags)) rawItems = first.hashtags
+      else if (Array.isArray(first.data)) rawItems = first.data
+      else if (Array.isArray(first.results)) rawItems = first.results
+      else if (Array.isArray(first.items)) rawItems = first.items
     }
 
+    // Debug : log la structure des données brutes
+    console.log('[Radar] Données brutes Apify:', rawItems.length, 'items. Premier:', rawItems[0])
+
     const mapped = rawItems
-      .filter(item => item.name || item.title || item.hashtag)
       .map((item, i) => {
-        const trend = {
-          rank: item.rank || i + 1,
-          rankDiff: item.rankDiff ?? item.rank_diff ?? 0,
-          markedAsNew: item.markedAsNew ?? item.isNew ?? item.marked_as_new ?? false,
-          viewCount: item.viewCount ?? item.views ?? item.view_count ?? 0,
-          videoCount: item.videoCount ?? item.posts ?? item.video_count ?? 0,
-          trendingHistogram: item.trendingHistogram || item.histogram || item.trending_histogram || [],
-        }
-        const name = item.name || item.title || item.hashtag || ''
+        // Extraire le nom du hashtag depuis différents champs possibles
+        const name = item.name || item.title || item.hashtag || item.id || ''
+        if (!name) return null
+
+        // Extraire les métriques avec fallbacks multiples
+        const viewCount = Number(item.viewCount ?? item.views ?? item.view_count ?? item.videoViews ?? 0)
+        const videoCount = Number(item.videoCount ?? item.posts ?? item.video_count ?? item.numberOfVideos ?? 0)
+        const rankDiff = Number(item.rankDiff ?? item.rank_diff ?? item.rankChange ?? 0)
+        const markedAsNew = Boolean(item.markedAsNew ?? item.isNew ?? item.marked_as_new ?? item.new ?? false)
+        const histogram = item.trendingHistogram || item.histogram || item.trending_histogram || item.history || []
+
+        const trend = { rank: item.rank || i + 1, rankDiff, markedAsNew, viewCount, videoCount, trendingHistogram: histogram }
         const { total: score, details: scoreDetails } = calculateTrendScore(trend)
-        const viewsPerVideo = trend.videoCount > 0 ? Math.round(trend.viewCount / trend.videoCount) : 0
+        const viewsPerVideo = videoCount > 0 ? Math.round(viewCount / videoCount) : 0
+
         return {
           rank: trend.rank,
           name: name.startsWith('#') ? name : `#${name}`,
           score,
           scoreDetails,
-          viewCount: trend.viewCount,
+          viewCount,
           viewsPerVideo,
-          rankDiff: trend.rankDiff,
-          markedAsNew: trend.markedAsNew,
-          sparkline: extractSparkline(trend.trendingHistogram),
-          color: getSparklineColor(trend.trendingHistogram),
+          rankDiff,
+          markedAsNew,
+          sparkline: extractSparkline(histogram),
+          color: getSparklineColor(histogram),
           raw: item,
         }
       })
+      .filter(Boolean)
       .sort((a, b) => b.score - a.score)
+
+    console.log('[Radar] Résultats mappés:', mapped.length, mapped.slice(0, 2))
 
     // 5. Sauvegarder dans Supabase si disponible
     const supabase = getSupabase()
@@ -213,6 +352,12 @@ function TabHashtags() {
       } catch {
         // Sauvegarde Supabase optionnelle — on continue même si ça échoue
       }
+    }
+
+    if (mapped.length === 0) {
+      setError('Aucun hashtag trouvé dans les résultats. Les données brutes ont été loggées dans la console.')
+      setLoading(false)
+      return
     }
 
     setResults(mapped)
@@ -390,9 +535,22 @@ function TabHashtags() {
 
                   {/* Action */}
                   <div className="flex justify-end">
-                    <button className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-body font-medium text-on-surface-variant bg-surface-container hover:bg-surface-container-high transition-colors">
-                      Explorer
-                      <ArrowRight size={12} strokeWidth={1.5} />
+                    <button
+                      onClick={() => handleExplore(tag.name)}
+                      disabled={!!exploringTag}
+                      className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-body font-medium text-on-surface-variant bg-surface-container hover:bg-surface-container-high disabled:opacity-40 transition-colors"
+                    >
+                      {exploringTag === tag.name ? (
+                        <>
+                          <Loader2 size={12} className="animate-spin" />
+                          Exploration...
+                        </>
+                      ) : (
+                        <>
+                          Explorer
+                          <ArrowRight size={12} strokeWidth={1.5} />
+                        </>
+                      )}
                     </button>
                   </div>
                 </div>

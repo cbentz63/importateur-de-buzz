@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import { Clock, Music, ArrowRight } from 'lucide-react'
 import HelpButton from '../components/HelpButton'
 import ScoreCircle from '../components/ScoreCircle'
@@ -59,13 +59,20 @@ function formatNumber(n) {
 
 export default function Videos() {
   const navigate = useNavigate()
+  const location = useLocation()
+
+  // Utiliser les données réelles si passées via navigation, sinon mock
+  const liveData = location.state?.videos
+  const source = location.state?.source || '#fruitstory'
+  const videoList = liveData || MOCK_VIDEOS
+  const isLive = !!liveData
 
   return (
     <div>
       {/* Breadcrumb + Header */}
       <div className="flex items-center justify-between mb-1">
         <p className="text-xs font-body text-on-surface-variant/50 uppercase tracking-wider">
-          Radar &gt; #fruitstory &gt; <span className="text-on-surface-variant">10 vidéos</span>
+          Radar &gt; {source} &gt; <span className="text-on-surface-variant">{videoList.length} vidéos</span>
         </p>
         <HelpButton
           sectionId="videos_overview"
@@ -79,10 +86,10 @@ export default function Videos() {
         <h1 className="font-headline font-black text-3xl text-on-surface tracking-tight">
           VIDÉOS
         </h1>
-        <div className="flex items-center gap-2 bg-green-50 px-3 py-1.5 rounded-full">
-          <div className="w-2 h-2 rounded-full bg-green-500" />
-          <span className="text-xs font-body font-medium text-green-700">
-            Données fraîches — il y a 2h
+        <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full ${isLive ? 'bg-green-50' : 'bg-surface-container'}`}>
+          <div className={`w-2 h-2 rounded-full ${isLive ? 'bg-green-500' : 'bg-outline-variant/40'}`} />
+          <span className={`text-xs font-body font-medium ${isLive ? 'text-green-700' : 'text-on-surface-variant/50'}`}>
+            {isLive ? 'Données en direct' : 'Données de démonstration'}
           </span>
         </div>
       </div>
@@ -118,7 +125,7 @@ export default function Videos() {
         </div>
 
         {/* Lignes */}
-        {MOCK_VIDEOS.map((video) => (
+        {videoList.map((video) => (
           <div
             key={video.id}
             className="grid grid-cols-[72px_1fr_80px_80px_80px_80px_60px_160px] items-center px-5 py-4 hover:bg-surface-container/20 transition-colors"
