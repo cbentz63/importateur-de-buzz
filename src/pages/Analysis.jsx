@@ -193,23 +193,26 @@ export default function Analysis() {
   const [summary, setSummary] = useState(null)
   const [error, setError] = useState('')
   const [activeTab, setActiveTab] = useState('autopsy')
+  const [isCached, setIsCached] = useState(false)
+  const [cachedAt, setCachedAt] = useState(null)
 
   useEffect(() => {
     if (!video?.videoUrl && !video?.raw?.webVideoUrl) return
     startAnalysis()
   }, [])
 
-  const startAnalysis = async () => {
+  const startAnalysis = async (forceRefresh = false) => {
     const tiktokUrl = video.videoUrl || video.raw?.webVideoUrl
     if (!tiktokUrl) { setError('URL TikTok introuvable.'); return }
-    setAnalyzing(true); setError('')
+    setAnalyzing(true); setError(''); setIsCached(false); setCachedAt(null)
     const videoInfoPayload = { account: video.account, views: video.views, likes: video.likes, shares: video.shares, saves: video.saves, score: video.score, coverUrl: video.thumbnail, webVideoUrl: tiktokUrl }
-    const result = await runAnalysisPipeline(tiktokUrl, videoInfoPayload, { onStep: (s) => setStep(s) })
+    const result = await runAnalysisPipeline(tiktokUrl, videoInfoPayload, { onStep: (s) => setStep(s), forceRefresh })
     if (result.error) setError(result.error)
     if (result.analysis) setAnalysis(result.analysis)
     if (result.cloning) setCloning(result.cloning)
     if (result.modelVariants) setModelVariants(result.modelVariants)
     if (result.summary) setSummary(result.summary)
+    if (result.cached) { setIsCached(true); setCachedAt(result.cachedAt) }
     setAnalyzing(false)
   }
 
@@ -281,6 +284,22 @@ export default function Analysis() {
           <ScoreCircle score={video.score} size={42} details={video.scoreDetails} scoreType="priority" />
         </div>
       </div>
+
+      {/* Bandeau cache Supabase */}
+      {isCached && !analyzing && (
+        <div className="bg-tertiary/10 rounded-xl px-5 py-3 mb-4 flex items-center justify-between">
+          <p className="text-sm font-body text-tertiary">
+            📋 Analyse chargée depuis le cache
+            {cachedAt && <span className="text-tertiary/60 ml-1">— {new Date(cachedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</span>}
+          </p>
+          <button
+            onClick={() => startAnalysis(true)}
+            className="flex items-center gap-1.5 text-sm font-body font-medium text-tertiary hover:text-tertiary/80 transition-colors"
+          >
+            🔄 Relancer l'analyse
+          </button>
+        </div>
+      )}
 
       {analyzing && <AnalysisStepper step={step} />}
 

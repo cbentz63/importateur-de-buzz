@@ -1,25 +1,76 @@
 /**
  * Service Analyse — Frontend
- * Phase A (frontend) : Apify video downloader → récupérer l'URL du MP4
+ * Phase A (frontend) : check cache Supabase → Apify video downloader → URL du MP4
  * Phase B (backend)  : POST /api/analyze → Gemini upload + 2 appels V3 + Autopsie
+ * Phase C (frontend) : adaptation modèles + sauvegarde Supabase
  */
 
 import { runVideoDownloader, waitForRun, getDataset } from './apify'
 import { generateAllModelVariants } from '../config/model-templates'
+import { getSupabase } from '../lib/supabase'
 
 export function getGeminiKey() {
   return localStorage.getItem('gemini_key') || ''
 }
 
 /**
- * Pipeline complet d'analyse V3.
- * 1. Frontend : Apify download → URL du MP4
- * 2. Backend  : download → upload Gemini → Appel 1 (analyse) → Appel 2 (cloning) → Autopsie FR
- * 3. Frontend : adaptation modèles (generateAllModelVariants)
- *
- * @returns {{ analysis, cloning, modelVariants, summary, error }}
+ * Vérifie si une analyse existe déjà en base Supabase pour cette URL.
+ * Retourne l'analyse stockée ou null.
  */
-export async function runAnalysisPipeline(tiktokUrl, videoInfo, { onStep } = {}) {
+export async function checkAnalysisCache(tiktokUrl) {
+  const supabase = getSupabase()
+  if (!supabase) return null
+
+  try {
+    const { data, error } = await supabase
+      .from('video_analyses')
+      .select('*')
+      .eq('tiktok_url', tiktokUrl)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .single()
+
+    if (error || !data) return null
+    return data
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Sauvegarde une analyse dans Supabase.
+ */
+async function saveAnalysisToSupabase(tiktokUrl, videoInfo, analysis, cloning, summary) {
+  const supabase = getSupabase()
+  if (!supabase || !analysis) return
+
+  try {
+    // Extraire le video ID de l'URL TikTok
+    const videoIdMatch = tiktokUrl.match(/video\/(\d+)/)
+    const tiktokVideoId = videoIdMatch ? videoIdMatch[1] : null
+
+    await supabase.from('video_analyses').insert({
+      tiktok_url: tiktokUrl,
+      tiktok_video_id: tiktokVideoId,
+      account_name: videoInfo?.account || null,
+      video_metadata: videoInfo || null,
+      analysis,
+      cloning: cloning || null,
+      summary: summary || null,
+      priority_score: videoInfo?.score || null,
+    })
+    console.log('[Analyse] Sauvegardé dans Supabase')
+  } catch (err) {
+    console.warn('[Analyse] Sauvegarde Supabase échouée (non bloquant):', err.message)
+  }
+}
+
+/**
+ * Pipeline complet d'analyse V3.
+ * @param {object} options
+ * @param {boolean} options.forceRefresh — ignorer le cache et relancer l'analyse
+ */
+export async function runAnalysisPipeline(tiktokUrl, videoInfo, { onStep, forceRefresh = false } = {}) {
   const geminiApiKey = getGeminiKey()
   if (!geminiApiKey) return { error: 'Clé API Gemini non configurée. Allez dans Settings.' }
 
@@ -35,6 +86,24 @@ export async function runAnalysisPipeline(tiktokUrl, videoInfo, { onStep } = {})
   ]
   const setStep = (i, extra = '') => {
     if (onStep) onStep({ index: i, label: steps[i], extra, total: steps.length })
+  }
+
+  // ─── PHASE 0 : Vérifier le cache Supabase ───
+  if (!forceRefresh) {
+    const cached = await checkAnalysisCache(tiktokUrl)
+    if (cached?.analysis) {
+      console.log('[Analyse] Chargé depuis le cache Supabase (créé le', cached.created_at, ')')
+      setStep(7)
+      return {
+        analysis: cached.analysis,
+        cloning: cached.cloning,
+        summary: cached.summary,
+        modelVariants: null,
+        cached: true,
+        cachedAt: cached.created_at,
+        error: null,
+      }
+    }
   }
 
   // ─── PHASE A : Frontend — Apify Video Downloader ───
@@ -58,22 +127,17 @@ export async function runAnalysisPipeline(tiktokUrl, videoInfo, { onStep } = {})
     return { error: dataError || 'Aucune donnée retournée par le downloader.' }
   }
 
-  console.log('=== Résultat Apify Download ===', JSON.stringify(items[0], null, 2))
-
   const result = items[0]
   const videoDownloadUrl = result.fileUrl || result.downloadUrl || result.download?.url
     || result.videoUrl || result.video?.url || result.url || null
 
   if (!videoDownloadUrl) {
-    console.error('[Analyse] Champs disponibles:', Object.keys(result))
-    return { error: 'URL de téléchargement vidéo introuvable. Vérifiez les logs console.' }
+    return { error: 'URL de téléchargement vidéo introuvable.' }
   }
 
   // ─── PHASE B : Backend — Gemini pipeline V3 ───
 
   setStep(1)
-
-  // Timer pour animer le stepper pendant l'attente backend (3-6 min avec 2 appels)
   let stepIndex = 1
   const progressTimer = setInterval(() => {
     stepIndex = Math.min(stepIndex + 1, 5)
@@ -92,7 +156,6 @@ export async function runAnalysisPipeline(tiktokUrl, videoInfo, { onStep } = {})
     const responseText = await res.text()
     let data
     try { data = JSON.parse(responseText) } catch {
-      console.error('[Analyse] Réponse non-JSON:', responseText.slice(0, 500))
       return { error: `Erreur serveur ${res.status}. Réponse : ${responseText.slice(0, 200)}` }
     }
 
@@ -103,12 +166,7 @@ export async function runAnalysisPipeline(tiktokUrl, videoInfo, { onStep } = {})
       return { analysis: data.analysis || null, cloning: data.cloning || null, summary: data.summary || null, error: `${errorMsg}${step}${details}` }
     }
 
-    // Debug : loguer la structure reçue du backend
-    console.log('=== ANALYSE V3 — Clés reçues ===', data.analysis ? Object.keys(data.analysis) : 'null')
-    console.log('=== ANALYSE V3 — JSON complet ===', JSON.stringify(data.analysis, null, 2)?.slice(0, 3000))
-    console.log('=== CLONING V3 — Clés reçues ===', data.cloning ? Object.keys(data.cloning) : 'null')
-
-    // ─── PHASE C : Frontend — Adaptation modèles ───
+    // ─── PHASE C : Frontend — Adaptation modèles + sauvegarde ───
 
     setStep(6)
     let modelVariants = null
@@ -118,11 +176,13 @@ export async function runAnalysisPipeline(tiktokUrl, videoInfo, { onStep } = {})
           shot_number: clip.shot_number,
           variants: generateAllModelVariants(clip),
         }))
-        console.log('[Analyse] Adaptation modèles OK :', modelVariants.length, 'clips adaptés')
       } catch (err) {
-        console.warn('[Analyse] Adaptation modèles échouée (non bloquant):', err.message)
+        console.warn('[Analyse] Adaptation modèles échouée:', err.message)
       }
     }
+
+    // Sauvegarder dans Supabase (non bloquant)
+    saveAnalysisToSupabase(tiktokUrl, videoInfo, data.analysis, data.cloning, data.summary)
 
     setStep(7)
     return {
@@ -131,6 +191,7 @@ export async function runAnalysisPipeline(tiktokUrl, videoInfo, { onStep } = {})
       cloningError: data.cloningError,
       modelVariants,
       summary: data.summary,
+      cached: false,
       error: null,
     }
   } catch (err) {
