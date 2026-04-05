@@ -94,13 +94,24 @@ function CopyBlock({ text }) {
 function RenderMarkdown({ text }) {
   if (!text) return null
   const html = text
+    // Titres
+    .replace(/^# (.+)$/gm, '<h1 class="font-headline font-black text-2xl text-on-surface tracking-tight mt-4 mb-3">$1</h1>')
     .replace(/^## (.+)$/gm, '<h2 class="font-headline font-black text-lg text-on-surface tracking-tight mt-6 mb-2">$1</h2>')
-    .replace(/^### (.+)$/gm, '<h3 class="font-body font-semibold text-sm text-on-surface mt-4 mb-1">$1</h3>')
-    .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/^### (.+)$/gm, '<h3 class="font-body font-semibold text-base text-on-surface mt-4 mb-1">$1</h3>')
+    // Code inline (backticks)
+    .replace(/`([^`]+)`/g, '<code class="bg-surface-container-high/50 text-on-surface px-1.5 py-0.5 rounded text-xs font-mono">$1</code>')
+    // Bold
+    .replace(/\*\*(.+?)\*\*/g, '<strong class="text-on-surface font-semibold">$1</strong>')
+    // Listes à puces
+    .replace(/^- (.+)$/gm, '<li class="ml-4 mb-1">$1</li>')
+    // Listes numérotées
+    .replace(/^(\d+)\. (.+)$/gm, '<li class="ml-4 mb-1"><strong class="text-on-surface">$1.</strong> $2</li>')
+    // Emojis check/cross
     .replace(/✅/g, '<span class="text-green-600">✅</span>')
     .replace(/❌/g, '<span class="text-red-500">❌</span>')
+    // Sauts de ligne
     .replace(/\n/g, '<br />')
-  return <div className="font-body text-sm text-on-surface-variant leading-relaxed" dangerouslySetInnerHTML={{ __html: html }} />
+  return <div className="font-body text-sm text-on-surface-variant leading-relaxed [&_h1]:text-on-surface [&_h2]:text-on-surface [&_strong]:text-on-surface" dangerouslySetInnerHTML={{ __html: html }} />
 }
 
 export default function Analysis() {
@@ -276,43 +287,22 @@ export default function Analysis() {
           {activeTab === 'autopsy' && (
             <div className="space-y-4">
               {summary ? (
-                <div className="bg-inverse-surface rounded-xl p-8">
-                  <div className="flex items-center justify-between mb-4">
-                    <h2 className="font-headline font-black text-xl text-inverse-on-surface tracking-tight">
+                <div className="bg-surface-container-lowest rounded-xl p-8 shadow-ambient">
+                  <div className="flex items-center justify-between mb-6">
+                    <h2 className="font-headline font-black text-xl text-on-surface tracking-tight">
                       Autopsie du Buzz
                     </h2>
-                    <span className="flex items-center gap-1.5 bg-white/10 text-white/70 text-[10px] font-body font-semibold px-3 py-1.5 rounded-full uppercase tracking-wider">
+                    <span className="flex items-center gap-1.5 bg-primary/10 text-primary text-[10px] font-body font-semibold px-3 py-1.5 rounded-full uppercase tracking-wider">
                       <Sparkles size={12} strokeWidth={1.5} /> Résumé IA
                     </span>
                   </div>
-                  <div className="text-inverse-on-surface/80">
+                  <div className="text-on-surface">
                     <RenderMarkdown text={summary} />
                   </div>
                 </div>
               ) : (
                 <div className="bg-surface-container rounded-xl p-8 text-center">
                   <p className="text-on-surface-variant font-body text-sm">Résumé non disponible.</p>
-                </div>
-              )}
-
-              {/* Hook highlight */}
-              {hook && (
-                <div className="bg-surface-container-lowest rounded-xl p-6 shadow-ambient">
-                  <div className="flex items-center gap-2 mb-3">
-                    <Zap size={18} className="text-primary" />
-                    <h3 className="font-headline font-black text-base text-on-surface tracking-tight">Hook</h3>
-                    {hook.hook_score && (
-                      <span className={`text-xs font-body font-bold px-2 py-0.5 rounded-full ${hook.hook_score >= 70 ? 'bg-green-100 text-green-700' : hook.hook_score >= 40 ? 'bg-orange-100 text-orange-700' : 'bg-surface-container-high text-on-surface-variant'}`}>
-                        {hook.hook_score}/100
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-sm font-body text-on-surface-variant">{hook.description}</p>
-                  <div className="mt-3 flex items-center gap-4 text-xs font-body text-on-surface-variant/60">
-                    <span>Type : <strong className="text-on-surface">{hook.hook_type}</strong></span>
-                    <span>Trigger : <strong className="text-on-surface">{hook.psychological_trigger}</strong></span>
-                    <span>{hook.start_sec}-{hook.end_sec}s</span>
-                  </div>
                 </div>
               )}
 
