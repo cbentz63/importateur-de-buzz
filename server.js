@@ -263,12 +263,14 @@ app.post('/api/analyze', async (req, res) => {
   }
 
   // ─── ÉTAPE 5 : Résumé FR ───
+  const promptFR = buildFrenchPrompt(report)
   console.log('=== ÉTAPE 5 : Résumé FR ===')
+  console.log('=== PROMPT FR UTILISÉ ===', promptFR.substring(0, 200))
   try {
     const summaryRes = await fetch(`${GEMINI_BASE}/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiApiKey}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contents: [{ parts: [{ text: buildFrenchPrompt(report) }] }] }),
+      body: JSON.stringify({ contents: [{ parts: [{ text: promptFR }] }] }),
     })
     if (summaryRes.ok) {
       const summaryData = await summaryRes.json()

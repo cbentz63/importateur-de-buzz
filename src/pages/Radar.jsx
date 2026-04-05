@@ -7,6 +7,7 @@ import ScoreCircle from '../components/ScoreCircle'
 import { hasApifyToken, runTrendsScraper, runTikTokScraper, waitForRun, getDataset } from '../utils/apify'
 import { calculateTrendScore, calculatePriorityScore, getSparklineColor, extractSparkline } from '../utils/scoring'
 import { getSupabase } from '../lib/supabase'
+import { saveScanCache, getScanCache } from '../utils/cache'
 
 // ─── Données mockées ───
 
@@ -83,6 +84,14 @@ function TabHashtags() {
     }
 
     const cleanName = hashtagName.replace(/^#/, '')
+
+    // Vérifier le cache
+    const cached = getScanCache('hashtag', cleanName, country)
+    if (cached) {
+      navigate('/videos', { state: { videos: cached.results, source: hashtagName, country, cached: true, cacheAge: cached.ageLabel, cacheFresh: cached.isFresh } })
+      return
+    }
+
     setExploringTag(hashtagName)
 
     try {
@@ -192,7 +201,8 @@ function TabHashtags() {
         }
       }
 
-      // 6. Naviguer vers /videos avec les résultats
+      // 6. Sauvegarder dans le cache + naviguer
+      saveScanCache('hashtag', cleanName, country, videos)
       setExploringTag(null)
       navigate('/videos', { state: { videos, source: hashtagName, country } })
     } catch (err) {
@@ -731,7 +741,8 @@ function TabKeywords() {
 
     // 6. Naviguer vers la page Vidéos
     setLoading(false)
-    navigate('/videos', { state: { videos, source: `🔍 ${query.trim()}`, sourceType: 'search' } })
+    saveScanCache('search', query.trim(), country, videos)
+    navigate('/videos', { state: { videos, source: `🔍 ${query.trim()}`, sourceType: 'search', country } })
   }
 
   return (
@@ -1057,7 +1068,8 @@ function TabImportUrl() {
     }).sort((a, b) => b.score - a.score)
 
     setExploring(false)
-    navigate('/videos', { state: { videos, source: `#${selectedTag}` } })
+    saveScanCache('hashtag', selectedTag, 'FR', videos)
+    navigate('/videos', { state: { videos, source: `#${selectedTag}`, country: 'FR' } })
   }
 
   const handleImportDirect = () => {

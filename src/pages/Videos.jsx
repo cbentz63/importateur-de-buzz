@@ -1,6 +1,8 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { Music, ArrowRight, Video, ExternalLink } from 'lucide-react'
+import { Music, ArrowRight, Video, ExternalLink, RefreshCw, Loader2 } from 'lucide-react'
+import { hasApifyToken, runTikTokScraper, waitForRun, getDataset } from '../utils/apify'
+import { saveScanCache } from '../utils/cache'
 import HelpButton from '../components/HelpButton'
 import ScoreCircle from '../components/ScoreCircle'
 import { calculatePriorityScore } from '../utils/scoring'
@@ -81,14 +83,74 @@ export default function Videos() {
 
   const liveData = location.state?.videos
   const source = location.state?.source || '#fruitstory'
-  const sourceType = location.state?.sourceType || 'hashtag' // 'hashtag' | 'search'
-  const videoList = liveData || MOCK_VIDEOS
-  const isLive = !!liveData
+  const sourceType = location.state?.sourceType || 'hashtag'
+  const stateCountry = location.state?.country || 'FR'
+  const isCached = location.state?.cached || false
+  const cacheAge = location.state?.cacheAge || ''
+  const cacheFresh = location.state?.cacheFresh ?? true
+
+  const [videos, setVideos] = useState(liveData || MOCK_VIDEOS)
+  const [isLive, setIsLive] = useState(!!liveData)
+  const [refreshing, setRefreshing] = useState(false)
 
   // Log structure pour debug
-  if (isLive && videoList.length > 0) {
-    console.log('[Videos] Structure vidéo Apify:', JSON.stringify(videoList[0]?.raw || videoList[0], null, 2))
+  if (isLive && videos.length > 0 && !isCached) {
+    console.log('[Videos] Structure vidéo Apify:', JSON.stringify(videos[0]?.raw || videos[0], null, 2))
   }
+
+  // Rafraîchir les données (relancer le scrape)
+  const handleRefresh = async () => {
+    if (!hasApifyToken() || refreshing) return
+    setRefreshing(true)
+
+    const cleanQuery = source.replace(/^[#🔍]\s*/, '').trim()
+    const isSearch = sourceType === 'search'
+
+    const { runId, error: runError } = await runTikTokScraper(
+      isSearch
+        ? { searchQueries: [cleanQuery], resultsPerPage: 10, proxyCountryCode: stateCountry, searchSection: '/video', searchSorting: '1', searchDatePosted: '0' }
+        : { hashtags: [cleanQuery], resultsPerPage: 10, proxyCountryCode: stateCountry }
+    )
+    if (runError) { setRefreshing(false); return }
+
+    const { status, datasetId, error: waitError } = await waitForRun(runId, { interval: 5000, maxAttempts: 60 })
+    if (waitError || status !== 'SUCCEEDED') { setRefreshing(false); return }
+
+    const { items, error: dataError } = await getDataset(datasetId)
+    if (dataError || !items || items.length === 0) { setRefreshing(false); return }
+
+    const mapped = items.map((v, idx) => {
+      const views = Number(v.playCount ?? v.views ?? 0)
+      const likes = Number(v.diggCount ?? v.likes ?? 0)
+      const comments = Number(v.commentCount ?? v.comments ?? 0)
+      const shares = Number(v.shareCount ?? v.shares ?? 0)
+      const saves = Number(v.collectCount ?? v.saves ?? 0)
+      const followers = Number(v.authorMeta?.fans ?? 0)
+      const { total: score, details: scoreDetails } = calculatePriorityScore({ views, likes, comments, shares, saves, followers })
+      return {
+        id: v.id || `v-${idx}`,
+        account: v.authorMeta?.name ? `@${v.authorMeta.name}` : 'Inconnu',
+        subtitle: v.authorMeta?.nickName || '',
+        views, likes, shares, saves, comments, followers,
+        score, scoreDetails, enriched: followers > 0,
+        thumbnail: v.videoMeta?.coverUrl || v.covers?.default || null,
+        createTime: v.createTime || null,
+        videoUrl: v.webVideoUrl || null,
+        musicId: v.musicMeta?.musicId || null,
+        musicName: v.musicMeta?.musicName || null,
+        musicAuthor: v.musicMeta?.musicAuthor || null,
+        musicOriginal: v.musicMeta?.musicOriginal ?? null,
+        raw: v,
+      }
+    }).sort((a, b) => b.score - a.score)
+
+    saveScanCache(isSearch ? 'search' : 'hashtag', cleanQuery, stateCountry, mapped)
+    setVideos(mapped)
+    setIsLive(true)
+    setRefreshing(false)
+  }
+
+  const videoList = videos
 
   // Sound Radar dynamique
   const sounds = useMemo(() => {
@@ -129,11 +191,33 @@ export default function Videos() {
             description="Les vidéos sont triées par Priority Score (100 pts). Le score combine vues (25%), saves (25%), partages (20%), overperformance (20%) et engagement (10%)."
           />
         </div>
-        <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full ${isLive ? 'bg-green-50' : 'bg-surface-container'}`}>
-          <div className={`w-2 h-2 rounded-full ${isLive ? 'bg-green-500' : 'bg-outline-variant/40'}`} />
-          <span className={`text-xs font-body font-medium ${isLive ? 'text-green-700' : 'text-on-surface-variant/50'}`}>
-            {isLive ? 'Données en direct' : 'Données de démonstration'}
-          </span>
+        <div className="flex items-center gap-3">
+          {/* Badge état */}
+          <div className={`flex items-center gap-2 px-3 py-1.5 rounded-full ${
+            isCached && !cacheFresh ? 'bg-orange-50' : isLive || isCached ? 'bg-green-50' : 'bg-surface-container'
+          }`}>
+            <div className={`w-2 h-2 rounded-full ${
+              isCached && !cacheFresh ? 'bg-orange-400' : isLive || isCached ? 'bg-green-500' : 'bg-outline-variant/40'
+            }`} />
+            <span className={`text-xs font-body font-medium ${
+              isCached && !cacheFresh ? 'text-orange-700' : isLive || isCached ? 'text-green-700' : 'text-on-surface-variant/50'
+            }`}>
+              {isCached && !refreshing
+                ? `Résultats ${cacheAge}${!cacheFresh ? ' — Rafraîchir recommandé' : ''}`
+                : isLive ? 'Données en direct' : 'Données de démonstration'}
+            </span>
+          </div>
+          {/* Bouton Rafraîchir */}
+          {(isLive || isCached) && hasApifyToken() && (
+            <button
+              onClick={handleRefresh}
+              disabled={refreshing}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-body font-medium text-primary hover:bg-primary/5 disabled:opacity-40 transition-colors"
+            >
+              {refreshing ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} strokeWidth={1.5} />}
+              {refreshing ? 'Actualisation...' : 'Rafraîchir'}
+            </button>
+          )}
         </div>
       </div>
 
