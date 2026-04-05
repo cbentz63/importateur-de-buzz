@@ -53,7 +53,8 @@ export async function runAnalysisPipeline(tiktokUrl, { onStep } = {}) {
     const data = await res.json()
 
     if (data.error) {
-      return { report: data.report || null, summary: data.summary || null, error: data.error }
+      const details = data.details ? `\n${data.details}` : ''
+      return { report: data.report || null, summary: data.summary || null, error: `${data.error}${details}`, step: data.step }
     }
 
     // Étape finale

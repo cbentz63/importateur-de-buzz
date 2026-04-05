@@ -14,141 +14,193 @@ const GEMINI_BASE = 'https://generativelanguage.googleapis.com'
 app.post('/api/analyze', async (req, res) => {
   const { videoUrl, geminiApiKey } = req.body
   if (!videoUrl || !geminiApiKey) {
-    return res.status(400).json({ error: 'videoUrl et geminiApiKey requis.' })
+    return res.status(400).json({ error: 'videoUrl et geminiApiKey requis.', step: 0 })
   }
 
   // Timeout long (5 min)
   req.setTimeout(300000)
   res.setTimeout(300000)
 
+  let mp4Url, videoBuffer, fileUri, report, summary
+
+  // ─── ÉTAPE 1 : TikWM ───
+  console.log('=== ÉTAPE 1 : TikWM ===', videoUrl)
   try {
-    // ─── 1. TikWM : récupérer l'URL sans watermark ───
-    console.log('[Analyze] Étape 1 : TikWM...')
     const tikwmRes = await fetch('https://www.tikwm.com/api/', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: videoUrl, hd: 1 }),
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: `url=${encodeURIComponent(videoUrl)}&hd=1`,
     })
-    if (!tikwmRes.ok) throw new Error(`TikWM erreur ${tikwmRes.status}`)
-    const tikwmData = await tikwmRes.json()
-    const mp4Url = tikwmData?.data?.hdplay || tikwmData?.data?.play
-    if (!mp4Url) throw new Error('TikWM : aucune URL vidéo retournée')
+    const tikwmText = await tikwmRes.text()
+    console.log('=== Réponse TikWM (status', tikwmRes.status, ') ===', tikwmText.slice(0, 500))
 
-    // ─── 2. Télécharger le MP4 ───
-    console.log('[Analyze] Étape 2 : Download MP4...')
+    let tikwmData
+    try { tikwmData = JSON.parse(tikwmText) } catch {
+      return res.json({ error: 'TikWM a retourné une réponse invalide (pas du JSON).', details: tikwmText.slice(0, 200), step: 1 })
+    }
+
+    mp4Url = tikwmData?.data?.hdplay || tikwmData?.data?.play
+    if (!mp4Url) {
+      console.log('=== TikWM data ===', JSON.stringify(tikwmData?.data, null, 2)?.slice(0, 500))
+      return res.json({ error: 'TikWM : aucune URL vidéo trouvée. La vidéo a peut-être été supprimée.', details: tikwmData?.msg || 'Champ hdplay/play absent', step: 1 })
+    }
+    console.log('=== TikWM OK ===', { mp4Url: mp4Url.slice(0, 80) + '...' })
+  } catch (err) {
+    console.error('=== ÉCHEC ÉTAPE 1 TikWM ===', err.message)
+    return res.json({ error: 'Impossible de récupérer la vidéo via TikWM.', details: err.message, step: 1 })
+  }
+
+  // ─── ÉTAPE 2 : Download MP4 ───
+  console.log('=== ÉTAPE 2 : Download MP4 ===')
+  try {
     const videoRes = await fetch(mp4Url)
-    if (!videoRes.ok) throw new Error(`Download échoué : ${videoRes.status}`)
-    const videoBuffer = await videoRes.arrayBuffer()
-    console.log(`[Analyze] MP4 téléchargé : ${(videoBuffer.byteLength / 1024 / 1024).toFixed(1)} MB`)
+    if (!videoRes.ok) throw new Error(`HTTP ${videoRes.status} ${videoRes.statusText}`)
+    videoBuffer = await videoRes.arrayBuffer()
+    console.log('=== Download OK ===', { size: `${(videoBuffer.byteLength / 1024 / 1024).toFixed(1)} MB` })
+    if (videoBuffer.byteLength < 1000) {
+      return res.json({ error: 'Fichier vidéo trop petit (probablement une erreur TikWM).', details: `${videoBuffer.byteLength} bytes`, step: 2 })
+    }
+  } catch (err) {
+    console.error('=== ÉCHEC ÉTAPE 2 Download ===', err.message)
+    return res.json({ error: 'Téléchargement de la vidéo échoué.', details: err.message, step: 2 })
+  }
 
-    // ─── 3. Upload vers Gemini File API ───
-    console.log('[Analyze] Étape 3 : Upload Gemini...')
+  // ─── ÉTAPE 3 : Upload Gemini ───
+  console.log('=== ÉTAPE 3 : Upload Gemini ===')
+  try {
     const uploadRes = await fetch(`${GEMINI_BASE}/upload/v1beta/files?key=${geminiApiKey}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'video/mp4' },
+      headers: {
+        'Content-Type': 'video/mp4',
+        'X-Goog-Upload-Protocol': 'raw',
+      },
       body: Buffer.from(videoBuffer),
     })
-    if (!uploadRes.ok) {
-      const uploadErr = await uploadRes.json().catch(() => ({}))
-      throw new Error(`Upload Gemini échoué : ${uploadErr?.error?.message || uploadRes.status}`)
-    }
-    const uploadData = await uploadRes.json()
-    const fileUri = uploadData?.file?.uri
-    if (!fileUri) throw new Error('Gemini : aucun file URI retourné')
-    console.log(`[Analyze] File URI : ${fileUri}`)
+    const uploadText = await uploadRes.text()
+    console.log('=== Réponse Upload Gemini (status', uploadRes.status, ') ===', uploadText.slice(0, 300))
 
-    // ─── 4. Polling file status ───
-    console.log('[Analyze] Étape 4 : Polling file status...')
+    if (!uploadRes.ok) {
+      return res.json({ error: 'Upload vidéo vers Gemini échoué. Vérifiez votre clé API.', details: uploadText.slice(0, 200), step: 3 })
+    }
+
+    let uploadData
+    try { uploadData = JSON.parse(uploadText) } catch {
+      return res.json({ error: 'Réponse Gemini upload invalide.', details: uploadText.slice(0, 200), step: 3 })
+    }
+    fileUri = uploadData?.file?.uri
+    if (!fileUri) {
+      return res.json({ error: 'Gemini n\'a pas retourné de file URI.', details: JSON.stringify(uploadData).slice(0, 200), step: 3 })
+    }
+    console.log('=== Upload OK ===', { fileUri })
+  } catch (err) {
+    console.error('=== ÉCHEC ÉTAPE 3 Upload ===', err.message)
+    return res.json({ error: 'Erreur lors de l\'upload vers Gemini.', details: err.message, step: 3 })
+  }
+
+  // ─── ÉTAPE 4 : Polling file status ───
+  console.log('=== ÉTAPE 4 : Polling file status ===')
+  try {
+    let fileReady = false
     for (let i = 0; i < 30; i++) {
       const statusRes = await fetch(`${GEMINI_BASE}/v1beta/${fileUri}?key=${geminiApiKey}`)
-      if (!statusRes.ok) throw new Error(`Polling fichier erreur ${statusRes.status}`)
+      if (!statusRes.ok) throw new Error(`Polling erreur HTTP ${statusRes.status}`)
       const statusData = await statusRes.json()
-      if (statusData.state === 'ACTIVE') { console.log('[Analyze] Fichier ACTIVE'); break }
-      if (statusData.state === 'FAILED') throw new Error('Gemini : traitement fichier échoué')
-      if (i === 29) throw new Error('Timeout : fichier toujours en traitement après 2.5 min')
+      console.log(`  Poll ${i + 1}/30 : state = ${statusData.state}`)
+      if (statusData.state === 'ACTIVE') { fileReady = true; break }
+      if (statusData.state === 'FAILED') throw new Error('Gemini a échoué à traiter le fichier vidéo.')
       await new Promise(r => setTimeout(r, 5000))
     }
+    if (!fileReady) throw new Error('Timeout : le fichier est toujours en traitement après 2.5 min.')
+    console.log('=== File ACTIVE ===')
+  } catch (err) {
+    console.error('=== ÉCHEC ÉTAPE 4 Polling ===', err.message)
+    return res.json({ error: 'Traitement vidéo par Gemini échoué.', details: err.message, step: 4 })
+  }
 
-    // ─── 5. Analyse Prompt V3 ───
-    console.log('[Analyze] Étape 5 : Analyse Gemini...')
-    let report = null
+  // ─── ÉTAPE 5 : Analyse Prompt V3 ───
+  console.log('=== ÉTAPE 5 : Analyse Gemini ===')
+  try {
     for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        const analyzeRes = await fetch(`${GEMINI_BASE}/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiApiKey}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{
-              parts: [
-                { fileData: { mimeType: 'video/mp4', fileUri } },
-                { text: PROMPT_V3 },
-              ],
-            }],
-            generationConfig: { responseMimeType: 'application/json' },
-          }),
-        })
-
-        if (!analyzeRes.ok) {
-          const err = await analyzeRes.json().catch(() => ({}))
-          console.log(`[Analyze] Tentative ${attempt + 1} échouée :`, err?.error?.message)
-          if (attempt < 2) { await new Promise(r => setTimeout(r, 15000)); continue }
-          throw new Error(err?.error?.message || `Erreur ${analyzeRes.status}`)
-        }
-
-        const analyzeData = await analyzeRes.json()
-        const text = analyzeData?.candidates?.[0]?.content?.parts?.[0]?.text
-        if (!text) throw new Error('Pas de réponse texte')
-
-        const cleaned = text.replace(/^```json\s*/i, '').replace(/\s*```$/i, '').trim()
-        try {
-          report = JSON.parse(cleaned)
-        } catch {
-          // Tenter réparation JSON tronqué
-          let repaired = cleaned
-          const opens = (repaired.match(/\{/g) || []).length
-          const closes = (repaired.match(/\}/g) || []).length
-          for (let j = 0; j < opens - closes; j++) repaired += '}'
-          const openBr = (repaired.match(/\[/g) || []).length
-          const closeBr = (repaired.match(/\]/g) || []).length
-          for (let j = 0; j < openBr - closeBr; j++) repaired += ']'
-          report = JSON.parse(repaired)
-        }
-        break
-      } catch (err) {
-        if (attempt < 2) { await new Promise(r => setTimeout(r, 15000)); continue }
-        throw err
-      }
-    }
-
-    if (!report) throw new Error('Analyse échouée après 3 tentatives')
-
-    // ─── 6. Résumé FR ───
-    console.log('[Analyze] Étape 6 : Résumé FR...')
-    let summary = null
-    try {
-      const summaryRes = await fetch(`${GEMINI_BASE}/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiApiKey}`, {
+      console.log(`  Tentative ${attempt + 1}/3...`)
+      const analyzeRes = await fetch(`${GEMINI_BASE}/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiApiKey}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          contents: [{
-            parts: [{ text: buildFrenchPrompt(report) }],
-          }],
+          contents: [{ parts: [
+            { fileData: { mimeType: 'video/mp4', fileUri } },
+            { text: PROMPT_V3 },
+          ] }],
+          generationConfig: { responseMimeType: 'application/json' },
         }),
       })
-      if (summaryRes.ok) {
-        const summaryData = await summaryRes.json()
-        summary = summaryData?.candidates?.[0]?.content?.parts?.[0]?.text || null
-      }
-    } catch (err) {
-      console.log('[Analyze] Résumé FR échoué :', err.message)
-    }
 
-    console.log('[Analyze] Pipeline terminé !')
-    res.json({ report, summary, error: null })
+      if (!analyzeRes.ok) {
+        const errData = await analyzeRes.json().catch(() => ({}))
+        console.log(`  Erreur ${analyzeRes.status} :`, errData?.error?.message)
+        if (attempt < 2) { await new Promise(r => setTimeout(r, 15000)); continue }
+        throw new Error(errData?.error?.message || `Erreur ${analyzeRes.status}`)
+      }
+
+      const analyzeData = await analyzeRes.json()
+      const text = analyzeData?.candidates?.[0]?.content?.parts?.[0]?.text
+      if (!text) {
+        console.log('  Pas de texte dans la réponse:', JSON.stringify(analyzeData).slice(0, 300))
+        if (attempt < 2) { await new Promise(r => setTimeout(r, 15000)); continue }
+        throw new Error('Gemini n\'a retourné aucun texte.')
+      }
+
+      console.log('  Réponse Gemini (premiers 200 chars):', text.slice(0, 200))
+      const cleaned = text.replace(/^```json\s*/i, '').replace(/\s*```$/i, '').trim()
+
+      try {
+        report = JSON.parse(cleaned)
+      } catch {
+        let repaired = cleaned
+        const opens = (repaired.match(/\{/g) || []).length
+        const closes = (repaired.match(/\}/g) || []).length
+        for (let j = 0; j < opens - closes; j++) repaired += '}'
+        const openBr = (repaired.match(/\[/g) || []).length
+        const closeBr = (repaired.match(/\]/g) || []).length
+        for (let j = 0; j < openBr - closeBr; j++) repaired += ']'
+        try { report = JSON.parse(repaired) } catch {
+          console.log('  JSON irréparable:', cleaned.slice(0, 300))
+          if (attempt < 2) { await new Promise(r => setTimeout(r, 15000)); continue }
+          throw new Error('Réponse Gemini invalide (JSON malformé).')
+        }
+      }
+      console.log('=== Analyse OK ===', { sections: Object.keys(report) })
+      break
+    }
+    if (!report) throw new Error('Analyse échouée après 3 tentatives.')
   } catch (err) {
-    console.error('[Analyze] Erreur pipeline :', err.message)
-    res.json({ report: null, summary: null, error: err.message })
+    console.error('=== ÉCHEC ÉTAPE 5 Analyse ===', err.message)
+    return res.json({ error: 'Analyse Gemini échouée.', details: err.message, step: 5 })
   }
+
+  // ─── ÉTAPE 6 : Résumé FR ───
+  console.log('=== ÉTAPE 6 : Résumé FR ===')
+  try {
+    const summaryRes = await fetch(`${GEMINI_BASE}/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiApiKey}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: buildFrenchPrompt(report) }] }],
+      }),
+    })
+    if (summaryRes.ok) {
+      const summaryData = await summaryRes.json()
+      summary = summaryData?.candidates?.[0]?.content?.parts?.[0]?.text || null
+      console.log('=== Résumé OK ===', { length: summary?.length || 0 })
+    } else {
+      const errData = await summaryRes.json().catch(() => ({}))
+      console.log('=== Résumé échoué ===', errData?.error?.message)
+    }
+  } catch (err) {
+    console.log('=== Résumé FR erreur (non bloquant) ===', err.message)
+  }
+
+  console.log('=== PIPELINE TERMINÉ ===')
+  res.json({ report, summary: summary || null, error: null })
 })
 
 // ─── Route proxy TikWM (pour d'autres usages) ───
