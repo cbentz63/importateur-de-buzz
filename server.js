@@ -254,6 +254,12 @@ app.post('/api/analyze', async (req, res) => {
   res.json({ report, summary: summary || null, videoInfo: videoInfo || null, error: null })
 })
 
+// ─── Error handler global ───
+app.use((err, req, res, _next) => {
+  console.error('=== ERREUR NON GÉRÉE ===', err.message, err.stack?.substring(0, 500))
+  res.status(500).json({ error: err.message, details: err.stack?.substring(0, 300), step: 'unknown' })
+})
+
 // ─── Démarrer le serveur ───
 const PORT = process.env.PORT || 3001
 app.listen(PORT, '0.0.0.0', () => {

@@ -95,15 +95,20 @@ export async function runAnalysisPipeline(tiktokUrl, videoInfo, { onStep } = {})
 
     clearInterval(progressTimer)
 
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}))
-      return { error: data?.error || `Erreur serveur ${res.status}` }
+    // Lire la réponse (texte brut d'abord, puis tenter JSON)
+    const responseText = await res.text()
+    let data
+    try { data = JSON.parse(responseText) } catch {
+      console.error('[Analyse] Réponse non-JSON du backend:', responseText.slice(0, 500))
+      return { error: `Erreur serveur ${res.status}. Réponse : ${responseText.slice(0, 200)}` }
     }
 
-    const data = await res.json()
-    if (data.error) {
+    if (!res.ok || data.error) {
+      const errorMsg = data.error || `Erreur serveur ${res.status}`
       const details = data.details ? `\n${data.details}` : ''
-      return { report: data.report || null, summary: data.summary || null, error: `${data.error}${details}`, step: data.step }
+      const step = data.step !== undefined ? ` (étape ${data.step})` : ''
+      console.error(`[Analyse] Erreur${step}:`, errorMsg, data.details || '')
+      return { report: data.report || null, summary: data.summary || null, error: `${errorMsg}${step}${details}` }
     }
 
     setStep(5)
