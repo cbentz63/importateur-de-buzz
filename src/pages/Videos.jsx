@@ -228,7 +228,7 @@ export default function Videos() {
               {/* Actions */}
               <div className="flex items-center gap-1.5 justify-end">
                 <button
-                  onClick={() => navigate('/analysis')}
+                  onClick={() => navigate('/analysis', { state: { video } })}
                   className="px-2.5 py-1.5 rounded-lg text-[11px] font-body font-medium text-primary hover:bg-primary/5 transition-colors"
                   style={{ border: '1.5px solid #E85D22' }}
                 >
