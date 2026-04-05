@@ -7,20 +7,6 @@ import HelpButton from '../components/HelpButton'
 import ScoreCircle from '../components/ScoreCircle'
 import { calculatePriorityScore } from '../utils/scoring'
 
-// ─── Données mockées ───
-
-function mockWithScore(v) {
-  const { total, details } = calculatePriorityScore(v)
-  return { ...v, score: total, scoreDetails: details }
-}
-
-const MOCK_VIDEOS = [
-  mockWithScore({ id: '1', account: '@isa_dance', subtitle: 'Art Dancer', views: 570000, likes: 277000, shares: 12000, saves: 8200, followers: 50000, enriched: true, createTime: Math.floor(Date.now() / 1000) - 3 * 86400 }),
-  mockWithScore({ id: '2', account: '@fruit_master', subtitle: 'Pro Creator', views: 320000, likes: 150000, shares: 8000, saves: 5500, followers: 120000, enriched: true, createTime: Math.floor(Date.now() / 1000) - 5 * 86400 }),
-  mockWithScore({ id: '3', account: '@tikdance_fr', subtitle: 'Rising Talent', views: 180000, likes: 45000, shares: 3000, saves: 2800, followers: 0, enriched: false, createTime: Math.floor(Date.now() / 1000) - 2 * 86400 }),
-  mockWithScore({ id: '4', account: '@viral_recipes', subtitle: 'Foodie Hub', views: 95000, likes: 22000, shares: 1500, saves: 600, followers: 80000, enriched: true, createTime: Math.floor(Date.now() / 1000) - 7 * 86400 }),
-  mockWithScore({ id: '5', account: '@random_user', subtitle: 'Personal Account', views: 25000, likes: 5000, shares: 200, saves: 150, followers: 15000, enriched: true, createTime: Math.floor(Date.now() / 1000) - 14 * 86400 }),
-]
 
 function formatNumber(n) {
   if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M'
@@ -89,7 +75,7 @@ export default function Videos() {
   const cacheAge = location.state?.cacheAge || ''
   const cacheFresh = location.state?.cacheFresh ?? true
 
-  const [videos, setVideos] = useState(liveData || MOCK_VIDEOS)
+  const [videos, setVideos] = useState(liveData || [])
   const [isLive, setIsLive] = useState(!!liveData)
   const [refreshing, setRefreshing] = useState(false)
 
@@ -152,13 +138,9 @@ export default function Videos() {
 
   const videoList = videos
 
-  // Sound Radar dynamique
+  // Sound Radar dynamique (extrait des données réelles uniquement)
   const sounds = useMemo(() => {
-    if (isLive) return extractSounds(videoList)
-    return [
-      { id: 's1', name: 'original sound - isa', isOriginal: true, videoCount: 1, avgScore: 84, cover: null, duration: null },
-      { id: 's2', name: 'gymnopédie no.1 - Erik Satie', isOriginal: false, videoCount: 15, avgScore: 28, cover: null, duration: null },
-    ]
+    return extractSounds(videoList)
   }, [videoList, isLive])
 
   return (
@@ -221,8 +203,26 @@ export default function Videos() {
         </div>
       </div>
 
+      {/* État vide */}
+      {videoList.length === 0 && !refreshing && (
+        <div className="mt-16 flex flex-col items-center justify-center text-center">
+          <div className="w-20 h-20 rounded-full bg-surface-container flex items-center justify-center mb-6">
+            <Video size={32} strokeWidth={1.5} className="text-on-surface-variant/30" />
+          </div>
+          <h3 className="font-headline font-black text-xl text-on-surface tracking-tight">
+            AUCUNE VIDÉO
+          </h3>
+          <p className="mt-2 text-on-surface-variant font-body text-sm max-w-sm">
+            Explorez un hashtag ou recherchez des mots-clés depuis le Radar pour voir les vidéos.
+          </p>
+          <button onClick={() => navigate('/radar')} className="mt-4 text-primary font-body font-medium text-sm hover:underline">
+            Aller au Radar
+          </button>
+        </div>
+      )}
+
       {/* ─── Tableau vidéos ─── */}
-      <div className="bg-surface-container-lowest rounded-xl shadow-ambient overflow-hidden">
+      {videoList.length > 0 && <div className="bg-surface-container-lowest rounded-xl shadow-ambient overflow-hidden">
         {/* ─── 4. En-têtes avec poids scoring ─── */}
         <div className="grid grid-cols-[60px_1fr_75px_70px_75px_70px_56px_140px] items-end px-5 py-3 bg-surface-container/50 gap-1">
           <span className="text-[9px] font-body font-semibold text-on-surface-variant uppercase tracking-widest">Mini</span>
@@ -328,7 +328,7 @@ export default function Videos() {
             </div>
           )
         })}
-      </div>
+      </div>}
 
       {/* ─── 6. SOUND RADAR enrichi ─── */}
       {sounds.length > 0 && (

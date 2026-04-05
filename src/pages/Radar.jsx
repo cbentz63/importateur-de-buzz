@@ -9,28 +9,22 @@ import { calculateTrendScore, calculatePriorityScore, getSparklineColor, extract
 import { getSupabase } from '../lib/supabase'
 import { saveScanCache, getScanCache } from '../utils/cache'
 
-// ─── Données mockées ───
-
-// Génère les mocks enrichis avec métriques + scoreDetails
-function buildMockHashtag(data) {
-  const { total: score, details: scoreDetails } = calculateTrendScore(data)
-  const viewsPerVideo = data.videoCount > 0 ? Math.round(data.viewCount / data.videoCount) : 0
-  return { ...data, score, scoreDetails, viewsPerVideo }
+// Charger les résultats hashtags depuis le cache localStorage
+function loadHashtagCache(country) {
+  try {
+    const raw = localStorage.getItem(`radar_hashtags_${country}`)
+    if (!raw) return null
+    const entry = JSON.parse(raw)
+    if (!entry?.results || !entry?.timestamp) return null
+    return entry
+  } catch { return null }
 }
 
-const MOCK_HASHTAGS = [
-  buildMockHashtag({ rank: 1, name: '#fruitstory', viewCount: 120_000_000, videoCount: 200, rankDiff: 8, markedAsNew: true,
-    sparkline: [0.2, 0.3, 0.5, 0.4, 0.7, 0.9, 1.0], color: 'strong' }),
-  buildMockHashtag({ rank: 2, name: '#dailyhacks', viewCount: 45_000_000, videoCount: 300, rankDiff: 1, markedAsNew: false,
-    sparkline: [0.3, 0.4, 0.3, 0.5, 0.6, 0.5, 0.7], color: 'normal' }),
-  buildMockHashtag({ rank: 3, name: '#techreview', viewCount: 5_000_000, videoCount: 200, rankDiff: -3, markedAsNew: false,
-    sparkline: [0.6, 0.5, 0.4, 0.3, 0.4, 0.3, 0.2], color: 'fading' }),
-  buildMockHashtag({ rank: 4, name: '#slowliving', viewCount: 2_000_000_000, videoCount: 2500, rankDiff: 15, markedAsNew: true,
-    sparkline: [0.1, 0.2, 0.4, 0.5, 0.8, 0.9, 1.0], color: 'spike' }),
-  buildMockHashtag({ rank: 5, name: '#traveldiaries', viewCount: 200_000_000, videoCount: 500, rankDiff: 3, markedAsNew: false,
-    sparkline: [0.4, 0.5, 0.6, 0.5, 0.7, 0.8, 0.7], color: 'strong' }),
-]
-
+function saveHashtagCache(country, results) {
+  try {
+    localStorage.setItem(`radar_hashtags_${country}`, JSON.stringify({ timestamp: Date.now(), results, country }))
+  } catch { /* localStorage plein */ }
+}
 
 const COUNTRIES = [
   { code: 'FR', label: 'FR (France)', flag: '🇫🇷' },
@@ -69,13 +63,16 @@ function TabHashtags() {
   const navigate = useNavigate()
   const [country, setCountry] = useState('FR')
   const [count, setCount] = useState('5')
-  const [results, setResults] = useState(MOCK_HASHTAGS)
   const [loading, setLoading] = useState(false)
   const [loadingMsg, setLoadingMsg] = useState('')
   const [error, setError] = useState('')
-  const [lastUpdate, setLastUpdate] = useState(null)
-  const [isLiveData, setIsLiveData] = useState(false)
-  const [exploringTag, setExploringTag] = useState(null) // nom du hashtag en cours d'exploration
+  const [exploringTag, setExploringTag] = useState(null)
+
+  // Charger depuis le cache au montage
+  const cached = loadHashtagCache(country)
+  const [results, setResults] = useState(cached?.results || [])
+  const [isLiveData, setIsLiveData] = useState(!!cached)
+  const [lastUpdate, setLastUpdate] = useState(cached ? new Date(cached.timestamp) : null)
 
   const handleExplore = async (hashtagName) => {
     if (!hasApifyToken()) {
@@ -356,6 +353,7 @@ function TabHashtags() {
     setResults(mapped)
     setLastUpdate(new Date())
     setIsLiveData(true)
+    saveHashtagCache(country, mapped)
     setLoading(false)
     setLoadingMsg('')
   }
@@ -440,6 +438,21 @@ function TabHashtags() {
         <div className="mt-4 bg-error-container rounded-xl p-4 flex items-center gap-2">
           <AlertCircle size={16} className="text-error" />
           <p className="text-sm text-on-error-container font-body">{error}</p>
+        </div>
+      )}
+
+      {/* État vide */}
+      {results.length === 0 && !loading && !error && (
+        <div className="mt-16 flex flex-col items-center justify-center text-center">
+          <div className="w-20 h-20 rounded-full bg-surface-container flex items-center justify-center mb-6">
+            <Search size={32} strokeWidth={1.5} className="text-on-surface-variant/30" />
+          </div>
+          <h3 className="font-headline font-black text-xl text-on-surface tracking-tight">
+            SCANNEZ LES TRENDS
+          </h3>
+          <p className="mt-2 text-on-surface-variant font-body text-sm max-w-sm">
+            Sélectionnez un pays et cliquez "Scanner les trends" pour détecter les hashtags tendance sur TikTok.
+          </p>
         </div>
       )}
 
