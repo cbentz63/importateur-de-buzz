@@ -81,8 +81,8 @@ export async function runTikTokScraper({ hashtags, searchQueries, resultsPerPage
     if (searchQueries) body.searchQueries = searchQueries
     // searchSorting : string ("0"=relevance, "1"=most_liked, "3"=date)
     if (searchSorting !== undefined) body.searchSorting = String(searchSorting)
-    // searchDatePosted : string (""=all, "1"=24h, "7"=week, "30"=month, "90"=3months, "180"=6months)
-    if (searchDatePosted !== undefined && searchDatePosted !== '0') body.searchDatePosted = String(searchDatePosted)
+    // searchDatePosted : string ("0"=all, "1"=week, "2"=month, "3"=3months, "4"=6months)
+    if (searchDatePosted !== undefined) body.searchDatePosted = String(searchDatePosted)
 
     const res = await fetch(
       `${APIFY_BASE}/acts/clockworks~tiktok-scraper/runs?token=${token}`,

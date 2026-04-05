@@ -66,11 +66,10 @@ const SORT_OPTIONS = [
 
 const PERIOD_OPTIONS = [
   { value: '0', label: 'Tout' },
-  { value: '1', label: 'Hier' },
-  { value: '2', label: 'Semaine' },
-  { value: '3', label: 'Mois' },
-  { value: '4', label: '3 mois' },
-  { value: '5', label: '6 mois' },
+  { value: '1', label: 'Cette semaine' },
+  { value: '2', label: 'Ce mois' },
+  { value: '3', label: '3 mois' },
+  { value: '4', label: '6 mois' },
 ]
 
 function formatNumber(n) {
@@ -606,9 +605,6 @@ function TabKeywords() {
 
   const selectClass = "px-4 py-3 rounded-lg bg-surface-container-highest/50 font-body text-sm text-on-surface appearance-none outline-none focus:ring-2 focus:ring-primary/40 transition-all cursor-pointer"
 
-  // Mapper les valeurs du select période (0-5) vers les jours attendus par Apify
-  const PERIOD_TO_DAYS = { '0': '', '1': '1', '2': '7', '3': '30', '4': '90', '5': '180' }
-
   const handleSearch = async () => {
     if (!query.trim()) return
     setError('')
@@ -627,7 +623,7 @@ function TabKeywords() {
       resultsPerPage: parseInt(count),
       proxyCountryCode: country,
       searchSorting: sort,
-      searchDatePosted: PERIOD_TO_DAYS[period] || '',
+      searchDatePosted: period,
     })
     if (runError) { setError(runError); setLoading(false); return }
 
