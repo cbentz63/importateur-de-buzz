@@ -46,7 +46,7 @@ const SERVICES = [
 
 const GROUPS = [
   { id: 'detect', emoji: '🔍', label: 'DÉTECTER LES TENDANCES', sub: 'Requis pour le Radar' },
-  { id: 'clone', emoji: '🎬', label: 'CLONER LES VIDÉOS', sub: 'Requis pour le clonage' },
+  { id: 'clone', emoji: '🎬', label: 'RECRÉER LES VIDÉOS', sub: 'Requis pour la recréation' },
   { id: 'publish', emoji: '📱', label: 'PUBLIER', sub: 'Requis pour la publication' },
   { id: 'optional', emoji: '⚡', label: 'OPTIONNEL', sub: '' },
 ]

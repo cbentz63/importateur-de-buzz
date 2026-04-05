@@ -35,7 +35,7 @@ export default function Publication() {
     <div>
       {/* Breadcrumb */}
       <p className="text-xs font-body text-on-surface-variant/50 uppercase tracking-wider mb-1">
-        Clone &gt; @isa_dance &gt; <span className="text-on-surface-variant">Publier</span>
+        Recréer &gt; @isa_dance &gt; <span className="text-on-surface-variant">Publier</span>
       </p>
 
       <h1 className="font-headline font-black text-3xl text-on-surface tracking-tight mb-8">

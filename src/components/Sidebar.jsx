@@ -1,10 +1,10 @@
 import { NavLink, useNavigate } from 'react-router-dom'
-import { Radar, Video, Copy, Send, Settings } from 'lucide-react'
+import { Radar, Video, Rocket, Send, Settings } from 'lucide-react'
 
 const navItems = [
   { to: '/radar', label: 'Radar', icon: Radar },
   { to: '/videos', label: 'Vidéos', icon: Video },
-  { to: '/clone', label: 'Clone', icon: Copy },
+  { to: '/clone', label: 'Recréer', icon: Rocket },
   { to: '/publication', label: 'Publication', icon: Send },
 ]
 

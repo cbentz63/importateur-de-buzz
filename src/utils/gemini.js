@@ -28,7 +28,7 @@ export async function runAnalysisPipeline(tiktokUrl, videoInfo, { onStep } = {})
     '☁️ Upload vers Gemini...',
     '⏳ Traitement vidéo...',
     '🔍 Analyse technique IA...',
-    '🎬 Génération prompts de clonage...',
+    '🎬 Génération prompts de recréation...',
     '📝 Autopsie du Buzz...',
     '⚙️ Adaptation modèles...',
     '✅ Rapport prêt !',

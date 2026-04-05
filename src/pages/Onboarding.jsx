@@ -17,7 +17,7 @@ const API_SERVICES = [
 
 const SERVICE_GROUPS = [
   { id: 'detect', emoji: '🔍', label: 'DÉTECTER LES TENDANCES', badge: 'Requis pour commencer', badgeColor: 'bg-primary/10 text-primary' },
-  { id: 'clone', emoji: '🎬', label: 'CLONER LES VIDÉOS', badge: 'Requis pour le clonage', badgeColor: 'bg-tertiary/10 text-tertiary' },
+  { id: 'clone', emoji: '🎬', label: 'RECRÉER LES VIDÉOS', badge: 'Requis pour la recréation', badgeColor: 'bg-tertiary/10 text-tertiary' },
   { id: 'publish', emoji: '📱', label: 'PUBLIER', badge: 'Requis pour la publication', badgeColor: 'bg-green-100 text-green-700' },
   { id: 'optional', emoji: '⚡', label: 'OPTIONNEL', badge: 'Optionnel', badgeColor: 'bg-surface-container-high text-on-surface-variant/60' },
 ]

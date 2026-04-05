@@ -322,7 +322,7 @@ export default function Videos() {
                   onClick={() => navigate('/clone')}
                   className="px-2.5 py-1.5 rounded-lg text-[11px] font-body font-medium text-on-primary bg-primary hover:bg-primary/90 transition-colors"
                 >
-                  Cloner
+                  Recréer
                 </button>
               </div>
             </div>

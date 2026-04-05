@@ -68,22 +68,22 @@ export default function Clone() {
       {/* Breadcrumb */}
       <div className="flex items-center justify-between mb-1">
         <p className="text-xs font-body text-on-surface-variant/50 uppercase tracking-wider">
-          Vidéos &gt; @isa_dance &gt; <span className="text-on-surface-variant">Cloner</span>
+          Vidéos &gt; @isa_dance &gt; <span className="text-on-surface-variant">Recréer</span>
         </p>
         <span className="text-xs font-body font-semibold text-on-surface-variant uppercase tracking-widest">
-          Clone Configuration
+          Configuration recréation
         </span>
       </div>
 
       <div className="flex items-center gap-4 mb-8">
         <h1 className="font-headline font-black text-3xl text-on-surface tracking-tight">
-          CLONER
+          RECRÉER
         </h1>
         <HelpButton
           sectionId="clone_overview"
           variant="pill"
-          title="Comment fonctionne le clonage"
-          description="Le clonage analyse la vidéo source avec Gemini, extrait les frames, génère des clips IA."
+          title="Comment fonctionne le recréation"
+          description="Le recréation analyse la vidéo source avec Gemini, extrait les frames, génère des clips IA."
         />
       </div>
 
@@ -115,10 +115,10 @@ export default function Clone() {
         </div>
       </div>
 
-      {/* ─── Mode de clonage ─── */}
+      {/* ─── Mode de recréation ─── */}
       <div className="mb-8">
         <h2 className="text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-widest mb-4">
-          Mode de clonage
+          Mode de recréation
         </h2>
         <div className="grid grid-cols-3 gap-4">
           {CLONE_MODES.map((m) => {
@@ -313,7 +313,7 @@ export default function Clone() {
         onClick={handleLaunch}
         className="w-full bg-primary hover:bg-primary/90 text-on-primary font-body font-bold uppercase tracking-wider text-sm py-4 rounded-xl transition-colors shadow-ambient"
       >
-        Lancer le clonage
+        Lancer le recréation
       </button>
       <p className="mt-3 text-center text-xs text-on-surface-variant/50 font-body">
         Temps de traitement estimé : 4 minutes

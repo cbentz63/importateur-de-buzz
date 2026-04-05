@@ -43,18 +43,18 @@ export default function CloneResult() {
     <div>
       {/* Breadcrumb */}
       <p className="text-xs font-body text-on-surface-variant/50 uppercase tracking-wider mb-1">
-        Clone &gt; @isa_dance &gt; <span className="text-on-surface-variant">Résultat</span>
+        Recréer &gt; @isa_dance &gt; <span className="text-on-surface-variant">Résultat</span>
       </p>
 
       <h1 className="font-headline font-black text-3xl text-on-surface tracking-tight mb-4">
-        RÉSULTAT DU CLONE
+        RÉSULTAT DE LA RECRÉATION
       </h1>
 
       {/* Bande succès */}
       <div className="flex items-center gap-3 bg-green-50 rounded-xl px-5 py-3 mb-8">
         <CheckCircle2 size={18} strokeWidth={2} className="text-green-600 shrink-0" />
         <p className="font-body text-sm text-green-800">
-          Clone terminé — <span className="font-semibold">Mode Intelligent, Seedance 1.5 Pro</span> — 9 clips — $0.93
+          Recréation terminée — <span className="font-semibold">Mode Intelligent, Seedance 1.5 Pro</span> — 9 clips — $0.93
         </p>
       </div>
 

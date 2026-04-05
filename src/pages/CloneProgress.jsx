@@ -40,11 +40,11 @@ export default function CloneProgress() {
     <div className="max-w-2xl mx-auto">
       {/* Breadcrumb */}
       <p className="text-xs font-body text-on-surface-variant/50 uppercase tracking-wider mb-1">
-        Clone &gt; @isa_dance &gt; <span className="text-primary">Génération en cours</span>
+        Recréer &gt; @isa_dance &gt; <span className="text-primary">Génération en cours</span>
       </p>
 
       <h1 className="font-headline font-black text-3xl text-on-surface tracking-tight mb-8">
-        CLONAGE EN COURS
+        RECRÉATION EN COURS
       </h1>
 
       {/* Badges config */}
@@ -142,7 +142,7 @@ export default function CloneProgress() {
 
       {/* Message navigation */}
       <p className="mt-6 text-center text-xs text-on-surface-variant/50 font-body">
-        Vous pouvez naviguer ailleurs — le clonage continue en arrière-plan
+        Vous pouvez naviguer ailleurs — la recréation continue en arrière-plan
       </p>
 
       {/* Dev : bouton pour aller au résultat */}
