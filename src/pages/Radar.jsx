@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useRef } from 'react'
 import { Search, RefreshCw, Link2, ArrowRight, Eye, Heart, Share2, Bookmark, AlertCircle, Loader2, Settings as SettingsIcon, TrendingUp, TrendingDown, Minus, ExternalLink } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import HelpButton from '../components/HelpButton'
@@ -110,8 +110,8 @@ function TabHashtags() {
       })
       if (runError) { setError(runError); setExploringTag(null); return }
 
-      // 2. Attendre (timeout étendu pour le TikTok Scraper)
-      const { status, datasetId, error: waitError } = await waitForRun(runId, { timeout: 180000 })
+      // 2. Polling asynchrone
+      const { status, datasetId, error: waitError } = await waitForRun(runId, { interval: 5000, maxAttempts: 60 })
       if (waitError || status !== 'SUCCEEDED') {
         setError(waitError || `Exploration échouée (${status})`)
         setExploringTag(null)
@@ -602,8 +602,15 @@ function TabKeywords() {
   const [loading, setLoading] = useState(false)
   const [loadingMsg, setLoadingMsg] = useState('')
   const [error, setError] = useState('')
+  const abortRef = useRef(null)
 
   const selectClass = "px-4 py-3 rounded-lg bg-surface-container-highest/50 font-body text-sm text-on-surface appearance-none outline-none focus:ring-2 focus:ring-primary/40 transition-all cursor-pointer"
+
+  const handleCancel = () => {
+    if (abortRef.current) abortRef.current.abort()
+    setLoading(false)
+    setLoadingMsg('')
+  }
 
   const handleSearch = async () => {
     if (!query.trim()) return
@@ -627,9 +634,15 @@ function TabKeywords() {
     })
     if (runError) { setError(runError); setLoading(false); return }
 
-    // 2. Attendre (timeout étendu pour le search — plus lent que le trends)
-    setLoadingMsg('Recherche en cours sur TikTok... (1 à 2 minutes)')
-    const { status, datasetId, error: waitError } = await waitForRun(runId, { timeout: 180000 })
+    // 2. Polling asynchrone (5s intervalle, 60 tentatives max = 5 min)
+    abortRef.current = new AbortController()
+    setLoadingMsg('Recherche en cours sur TikTok... (0s)')
+    const { status, datasetId, error: waitError } = await waitForRun(runId, {
+      interval: 5000,
+      maxAttempts: 60,
+      signal: abortRef.current.signal,
+      onProgress: (sec) => setLoadingMsg(`Recherche en cours sur TikTok... (${sec}s)`),
+    })
     if (waitError || status !== 'SUCCEEDED') {
       setError(waitError || `Recherche échouée (${status})`)
       setLoading(false)
@@ -817,11 +830,19 @@ function TabKeywords() {
         </div>
       </div>
 
-      {/* Message chargement */}
+      {/* Message chargement + bouton annuler */}
       {loading && (
-        <div className="mt-4 flex items-center gap-2 px-2">
-          <Loader2 size={14} className="animate-spin text-primary" />
-          <p className="text-xs text-on-surface-variant font-body">{loadingMsg}</p>
+        <div className="mt-4 flex items-center justify-between px-2">
+          <div className="flex items-center gap-2">
+            <Loader2 size={14} className="animate-spin text-primary" />
+            <p className="text-xs text-on-surface-variant font-body">{loadingMsg}</p>
+          </div>
+          <button
+            onClick={handleCancel}
+            className="text-xs font-body font-medium text-on-surface-variant/50 hover:text-error transition-colors"
+          >
+            Annuler
+          </button>
         </div>
       )}
 

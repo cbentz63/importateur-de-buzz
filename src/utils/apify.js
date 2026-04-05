@@ -113,13 +113,24 @@ export async function runTikTokScraper({ hashtags, searchQueries, resultsPerPage
 
 /**
  * Poll le statut d'un run Apify jusqu'à completion.
+ * @param {string} runId
+ * @param {object} options
+ * @param {number} options.interval — intervalle de polling en ms (défaut 5s)
+ * @param {number} options.maxAttempts — nombre max de tentatives (défaut 60 = 5 min)
+ * @param {function} options.onProgress — callback(elapsedSeconds) appelé à chaque poll
+ * @param {object} options.signal — AbortController.signal pour annulation
  * Retourne { status, datasetId, error }
  */
-export async function waitForRun(runId, { interval = 3000, timeout = 120000 } = {}) {
+export async function waitForRun(runId, { interval = 5000, maxAttempts = 60, onProgress, signal } = {}) {
   const token = getApifyToken()
   const start = Date.now()
 
-  while (Date.now() - start < timeout) {
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    // Vérifier annulation
+    if (signal?.aborted) {
+      return { status: 'ABORTED', datasetId: null, error: 'Recherche annulée.' }
+    }
+
     try {
       const res = await fetch(`${APIFY_BASE}/actor-runs/${runId}?token=${token}`)
       if (!res.ok) return { status: 'FAILED', datasetId: null, error: `Erreur ${res.status}` }
@@ -135,14 +146,18 @@ export async function waitForRun(runId, { interval = 3000, timeout = 120000 } = 
         return { status, datasetId: null, error: `Le scraping a échoué (${status}).` }
       }
 
-      // Encore en cours — attendre
+      // Callback progression
+      if (onProgress) onProgress(Math.round((Date.now() - start) / 1000))
+
+      // Attendre avant le prochain poll
       await new Promise(r => setTimeout(r, interval))
     } catch (err) {
       return { status: 'FAILED', datasetId: null, error: `Erreur réseau — ${err.message}` }
     }
   }
 
-  return { status: 'TIMEOUT', datasetId: null, error: 'Le scraping prend plus longtemps que prévu (timeout après ' + Math.round(timeout / 1000) + 's). Réessayez avec moins de résultats.' }
+  const elapsed = Math.round((Date.now() - start) / 1000)
+  return { status: 'TIMEOUT', datasetId: null, error: `Timeout après ${elapsed}s. Réessayez avec moins de résultats.` }
 }
 
 /**
