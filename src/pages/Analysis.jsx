@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { Download, Zap, Eye, Loader2, CheckCircle2, XCircle, ChevronDown, ChevronRight, Copy, Check, Sparkles, ExternalLink } from 'lucide-react'
+import { Download, Zap, Eye, Loader2, CheckCircle2, XCircle, ChevronDown, ChevronRight, Copy, Check, Sparkles, ExternalLink, AlertTriangle, Search } from 'lucide-react'
 import ScoreCircle from '../components/ScoreCircle'
 import { runAnalysisPipeline } from '../utils/gemini'
 
@@ -10,15 +10,25 @@ function formatNumber(n) {
   return String(n)
 }
 
-// ─── Stepper de progression ───
+// ─── Badge de confiance ───
+function ConfidenceBadge({ confidence }) {
+  if (confidence === 'high') return <span className="text-green-600 text-xs" title="Confiance élevée">✅</span>
+  if (confidence === 'medium') return <span className="bg-orange-100 text-orange-700 text-[9px] font-body font-bold px-1.5 py-0.5 rounded-full">⚠️ Estimation</span>
+  if (confidence === 'low') return <span className="bg-red-100 text-red-700 text-[9px] font-body font-bold px-1.5 py-0.5 rounded-full">🔍 À vérifier</span>
+  return null
+}
+
+// ─── Stepper 8 étapes ───
 function AnalysisStepper({ step }) {
   const steps = [
-    'Récupération de la vidéo',
-    'Upload vers Gemini',
-    'Traitement vidéo',
-    'Analyse en cours',
-    'Génération du rapport',
-    'Rapport prêt',
+    '📥 Téléchargement vidéo',
+    '☁️ Upload vers Gemini',
+    '⏳ Traitement vidéo',
+    '🔍 Analyse technique IA',
+    '🎬 Prompts de clonage',
+    '📝 Autopsie du Buzz',
+    '⚙️ Adaptation modèles',
+    '✅ Rapport prêt',
   ]
 
   return (
@@ -27,21 +37,16 @@ function AnalysisStepper({ step }) {
         {steps.map((label, i) => {
           const isDone = i < step.index
           const isCurrent = i === step.index
-          const isPending = i > step.index
           return (
-            <div key={i} className="relative pb-6 last:pb-0">
+            <div key={i} className="relative pb-5 last:pb-0">
               {i < steps.length - 1 && (
                 <div className={`absolute left-[-20px] top-7 w-0.5 h-full ${isDone ? 'bg-green-500' : isCurrent ? 'bg-primary/30' : 'border-l-2 border-dashed border-outline-variant/20'}`} />
               )}
               <div className="absolute left-[-32px] top-0.5">
                 {isDone ? (
-                  <div className="w-6 h-6 rounded-full bg-green-500 flex items-center justify-center">
-                    <CheckCircle2 size={14} className="text-white" />
-                  </div>
+                  <div className="w-6 h-6 rounded-full bg-green-500 flex items-center justify-center"><CheckCircle2 size={14} className="text-white" /></div>
                 ) : isCurrent ? (
-                  <div className="w-6 h-6 rounded-full bg-primary flex items-center justify-center">
-                    <Loader2 size={14} className="text-white animate-spin" />
-                  </div>
+                  <div className="w-6 h-6 rounded-full bg-primary flex items-center justify-center"><Loader2 size={14} className="text-white animate-spin" /></div>
                 ) : (
                   <div className="w-6 h-6 rounded-full bg-surface-container-high" />
                 )}
@@ -58,13 +63,16 @@ function AnalysisStepper({ step }) {
   )
 }
 
-// ─── Accordéon section technique ───
-function AccordionSection({ title, children, defaultOpen = false }) {
+// ─── Accordéon ───
+function Section({ title, confidence, children, defaultOpen = false }) {
   const [open, setOpen] = useState(defaultOpen)
   return (
     <div className="bg-surface-container-lowest rounded-xl shadow-ambient overflow-hidden">
       <button onClick={() => setOpen(!open)} className="w-full flex items-center justify-between px-6 py-4 hover:bg-surface-container/20 transition-colors">
-        <h3 className="font-headline font-black text-sm text-on-surface tracking-tight">{title}</h3>
+        <div className="flex items-center gap-2">
+          <h3 className="font-headline font-black text-sm text-on-surface tracking-tight">{title}</h3>
+          {confidence && <ConfidenceBadge confidence={confidence} />}
+        </div>
         {open ? <ChevronDown size={18} className="text-on-surface-variant/50" /> : <ChevronRight size={18} className="text-on-surface-variant/50" />}
       </button>
       {open && <div className="px-6 pb-5">{children}</div>}
@@ -75,11 +83,7 @@ function AccordionSection({ title, children, defaultOpen = false }) {
 // ─── Bloc code copiable ───
 function CopyBlock({ text }) {
   const [copied, setCopied] = useState(false)
-  const handleCopy = () => {
-    navigator.clipboard.writeText(text).catch(() => {})
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
-  }
+  const handleCopy = () => { navigator.clipboard.writeText(text).catch(() => {}); setCopied(true); setTimeout(() => setCopied(false), 2000) }
   return (
     <div className="relative bg-surface-container-highest/50 rounded-lg p-3 mt-2">
       <pre className="text-xs font-body text-on-surface whitespace-pre-wrap break-words">{text}</pre>
@@ -90,42 +94,51 @@ function CopyBlock({ text }) {
   )
 }
 
-// ─── Rendu Markdown simple ───
+// ─── Rendu Markdown ───
 function RenderMarkdown({ text }) {
   if (!text) return null
   const html = text
-    // Titres
     .replace(/^# (.+)$/gm, '<h1 class="font-headline font-black text-2xl text-on-surface tracking-tight mt-4 mb-3">$1</h1>')
     .replace(/^## (.+)$/gm, '<h2 class="font-headline font-black text-lg text-on-surface tracking-tight mt-6 mb-2">$1</h2>')
     .replace(/^### (.+)$/gm, '<h3 class="font-body font-semibold text-base text-on-surface mt-4 mb-1">$1</h3>')
-    // Code inline (backticks)
     .replace(/`([^`]+)`/g, '<code class="bg-surface-container-high/50 text-on-surface px-1.5 py-0.5 rounded text-xs font-mono">$1</code>')
-    // Bold
     .replace(/\*\*(.+?)\*\*/g, '<strong class="text-on-surface font-semibold">$1</strong>')
-    // Listes à puces
     .replace(/^- (.+)$/gm, '<li class="ml-4 mb-1">$1</li>')
-    // Listes numérotées
     .replace(/^(\d+)\. (.+)$/gm, '<li class="ml-4 mb-1"><strong class="text-on-surface">$1.</strong> $2</li>')
-    // Emojis check/cross
     .replace(/✅/g, '<span class="text-green-600">✅</span>')
     .replace(/❌/g, '<span class="text-red-500">❌</span>')
-    // Sauts de ligne
     .replace(/\n/g, '<br />')
   return <div className="font-body text-sm text-on-surface-variant leading-relaxed [&_h1]:text-on-surface [&_h2]:text-on-surface [&_strong]:text-on-surface" dangerouslySetInnerHTML={{ __html: html }} />
+}
+
+// ─── Grille clé/valeur ───
+function KVGrid({ data, exclude = [] }) {
+  if (!data) return null
+  return (
+    <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+      {Object.entries(data).filter(([k]) => !exclude.includes(k) && k !== 'confidence').map(([k, v]) => (
+        <div key={k} className="bg-surface-container/50 rounded-lg p-3">
+          <p className="text-[10px] font-body text-on-surface-variant/60 uppercase tracking-wider">{k.replace(/_/g, ' ')}</p>
+          <p className="font-body font-medium text-sm text-on-surface mt-0.5">{typeof v === 'boolean' ? (v ? 'Oui' : 'Non') : String(v)}</p>
+        </div>
+      ))}
+    </div>
+  )
 }
 
 export default function Analysis() {
   const navigate = useNavigate()
   const location = useLocation()
   const video = location.state?.video
-  const [step, setStep] = useState({ index: 0, label: '', extra: '', total: 6 })
+  const [step, setStep] = useState({ index: 0, label: '', extra: '', total: 8 })
   const [analyzing, setAnalyzing] = useState(false)
-  const [report, setReport] = useState(null)
+  const [analysis, setAnalysis] = useState(null)
+  const [cloning, setCloning] = useState(null)
+  const [modelVariants, setModelVariants] = useState(null)
   const [summary, setSummary] = useState(null)
   const [error, setError] = useState('')
   const [activeTab, setActiveTab] = useState('autopsy')
 
-  // Lancer l'analyse au montage si on a une vidéo
   useEffect(() => {
     if (!video?.videoUrl && !video?.raw?.webVideoUrl) return
     startAnalysis()
@@ -133,20 +146,15 @@ export default function Analysis() {
 
   const startAnalysis = async () => {
     const tiktokUrl = video.videoUrl || video.raw?.webVideoUrl
-    if (!tiktokUrl) { setError('URL TikTok introuvable. Cette vidéo n\'a pas de lien TikTok.'); return }
+    if (!tiktokUrl) { setError('URL TikTok introuvable.'); return }
 
     setAnalyzing(true)
     setError('')
 
     const videoInfoPayload = {
-      account: video.account,
-      views: video.views,
-      likes: video.likes,
-      shares: video.shares,
-      saves: video.saves,
-      score: video.score,
-      coverUrl: video.thumbnail,
-      webVideoUrl: tiktokUrl,
+      account: video.account, views: video.views, likes: video.likes,
+      shares: video.shares, saves: video.saves, score: video.score,
+      coverUrl: video.thumbnail, webVideoUrl: tiktokUrl,
     }
 
     const result = await runAnalysisPipeline(tiktokUrl, videoInfoPayload, {
@@ -155,11 +163,11 @@ export default function Analysis() {
 
     if (result.error) {
       setError(result.error)
-      if (result.report) setReport(result.report) // rapport partiel si résumé échoué
-    } else {
-      setReport(result.report)
-      setSummary(result.summary)
     }
+    if (result.analysis) setAnalysis(result.analysis)
+    if (result.cloning) setCloning(result.cloning)
+    if (result.modelVariants) setModelVariants(result.modelVariants)
+    if (result.summary) setSummary(result.summary)
     setAnalyzing(false)
   }
 
@@ -167,18 +175,26 @@ export default function Analysis() {
     return (
       <div className="max-w-4xl mx-auto py-12 text-center">
         <p className="text-on-surface-variant font-body">Aucune vidéo sélectionnée.</p>
-        <button onClick={() => navigate('/videos')} className="mt-4 text-primary font-body font-medium hover:underline">
-          Retour aux vidéos
-        </button>
+        <button onClick={() => navigate('/videos')} className="mt-4 text-primary font-body font-medium hover:underline">Retour aux vidéos</button>
       </div>
     )
   }
 
-  const hook = report?.hook_analysis
-  const overview = report?.video_overview
-  const structure = report?.narrative_structure
-  const rhythm = report?.editing_rhythm
-  const clipPlan = report?.faithful_clone_blueprint?.clip_plan
+  // Extraire les données du nouveau format V3
+  const overview = analysis?.overview
+  const hook = analysis?.hook_analysis
+  const narrative = analysis?.narrative_structure
+  const characters = analysis?.characters
+  const scenes = analysis?.scenes
+  const shots = analysis?.shot_breakdown
+  const audio = analysis?.audio_direction
+  const rhythm = analysis?.rhythm_editing
+  const retention = analysis?.retention_mechanics
+  const engagement = analysis?.engagement_levers
+  const cloneStrategy = analysis?.clone_strategy
+  const quality = analysis?.quality_uncertainties
+  const clipPrompts = cloning?.cloning_prompts
+  const brandAdapt = cloning?.brand_adaptation
 
   return (
     <div className="max-w-4xl">
@@ -193,30 +209,18 @@ export default function Analysis() {
 
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
-        <h1 className="font-headline font-black text-3xl text-on-surface tracking-tight">
-          ANALYSE MARKETING
-        </h1>
-        {report && (
+        <h1 className="font-headline font-black text-3xl text-on-surface tracking-tight">ANALYSE MARKETING</h1>
+        {analysis && (
           <div className="flex items-center gap-3">
-            <button
-              onClick={() => {
-                const md = summary || JSON.stringify(report, null, 2)
-                const blob = new Blob([md], { type: 'text/markdown' })
-                const url = URL.createObjectURL(blob)
-                const a = document.createElement('a'); a.href = url; a.download = `analyse-${video.account}.md`; a.click()
-              }}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-body font-medium text-on-surface-variant hover:bg-surface-container transition-colors"
-              style={{ border: '1.5px solid #d0d0d0' }}
-            >
-              <Download size={16} strokeWidth={1.5} />
-              Télécharger MD
+            <button onClick={() => {
+              const md = summary || JSON.stringify(analysis, null, 2)
+              const blob = new Blob([md], { type: 'text/markdown' })
+              const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `analyse-${video.account}.md`; a.click()
+            }} className="flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-body font-medium text-on-surface-variant hover:bg-surface-container transition-colors" style={{ border: '1.5px solid #d0d0d0' }}>
+              <Download size={16} strokeWidth={1.5} /> Télécharger MD
             </button>
-            <button
-              onClick={() => navigate('/clone')}
-              className="flex items-center gap-2 bg-primary hover:bg-primary/90 text-on-primary font-body font-medium text-sm px-4 py-2.5 rounded-lg transition-colors"
-            >
-              <Zap size={16} strokeWidth={1.5} />
-              Cloner cette vidéo
+            <button onClick={() => navigate('/clone')} className="flex items-center gap-2 bg-primary hover:bg-primary/90 text-on-primary font-body font-medium text-sm px-4 py-2.5 rounded-lg transition-colors">
+              <Zap size={16} strokeWidth={1.5} /> Cloner cette vidéo
             </button>
           </div>
         )}
@@ -225,21 +229,11 @@ export default function Analysis() {
       {/* Card récap vidéo */}
       <div className="bg-surface-container-lowest rounded-xl p-5 shadow-ambient flex items-center justify-between mb-6">
         <div className="flex items-center gap-4">
-          {video.thumbnail ? (
-            <img src={video.thumbnail} alt="" className="w-14 h-20 rounded-xl object-cover shrink-0" />
-          ) : (
-            <div className="w-14 h-20 rounded-xl bg-gradient-to-br from-on-surface/20 to-on-surface/5 flex items-center justify-center shrink-0">🎬</div>
-          )}
+          {video.thumbnail ? <img src={video.thumbnail} alt="" className="w-14 h-20 rounded-xl object-cover shrink-0" /> : <div className="w-14 h-20 rounded-xl bg-surface-container flex items-center justify-center shrink-0">🎬</div>}
           <div className="flex items-center gap-4 flex-wrap">
             <span className="font-body font-medium text-sm text-on-surface">{video.account}</span>
-            {video.videoUrl && (
-              <a href={video.videoUrl} target="_blank" rel="noopener noreferrer" className="text-on-surface-variant/30 hover:text-primary transition-colors">
-                <ExternalLink size={13} strokeWidth={1.5} />
-              </a>
-            )}
-            <span className="flex items-center gap-1 text-sm text-on-surface-variant font-body">
-              <Eye size={14} strokeWidth={1.5} /> {formatNumber(video.views)} vues
-            </span>
+            {video.videoUrl && <a href={video.videoUrl} target="_blank" rel="noopener noreferrer" className="text-on-surface-variant/30 hover:text-primary transition-colors"><ExternalLink size={13} /></a>}
+            <span className="flex items-center gap-1 text-sm text-on-surface-variant font-body"><Eye size={14} /> {formatNumber(video.views)} vues</span>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -248,7 +242,7 @@ export default function Analysis() {
         </div>
       </div>
 
-      {/* ─── Analyse en cours : Stepper ─── */}
+      {/* Stepper */}
       {analyzing && <AnalysisStepper step={step} />}
 
       {/* Erreur */}
@@ -257,30 +251,22 @@ export default function Analysis() {
           <XCircle size={18} className="text-error shrink-0 mt-0.5" />
           <div>
             <p className="text-sm text-on-error-container font-body font-medium">{error}</p>
-            <button onClick={startAnalysis} className="mt-2 text-xs text-primary font-body font-medium hover:underline">
-              Réessayer l'analyse
-            </button>
+            <button onClick={startAnalysis} className="mt-2 text-xs text-primary font-body font-medium hover:underline">Réessayer l'analyse</button>
           </div>
         </div>
       )}
 
       {/* ─── Rapport ─── */}
-      {report && !analyzing && (
+      {analysis && !analyzing && (
         <>
           {/* Onglets */}
           <div className="flex items-center gap-6 mb-6">
-            <button
-              onClick={() => setActiveTab('autopsy')}
-              className={`font-body text-sm pb-2 transition-colors ${activeTab === 'autopsy' ? 'text-primary font-semibold border-b-2 border-primary' : 'text-on-surface-variant hover:text-on-surface'}`}
-            >
-              Autopsie du Buzz
-            </button>
-            <button
-              onClick={() => setActiveTab('technical')}
-              className={`font-body text-sm pb-2 transition-colors ${activeTab === 'technical' ? 'text-primary font-semibold border-b-2 border-primary' : 'text-on-surface-variant hover:text-on-surface'}`}
-            >
-              Rapport technique
-            </button>
+            {['autopsy', 'technical', 'cloning'].map(tab => (
+              <button key={tab} onClick={() => setActiveTab(tab)}
+                className={`font-body text-sm pb-2 transition-colors ${activeTab === tab ? 'text-primary font-semibold border-b-2 border-primary' : 'text-on-surface-variant hover:text-on-surface'}`}>
+                {tab === 'autopsy' ? 'Autopsie du Buzz' : tab === 'technical' ? 'Rapport technique' : 'Prompts de clonage'}
+              </button>
+            ))}
           </div>
 
           {/* ─── Onglet 1 : Autopsie du Buzz ─── */}
@@ -289,157 +275,280 @@ export default function Analysis() {
               {summary ? (
                 <div className="bg-surface-container-lowest rounded-xl p-8 shadow-ambient">
                   <div className="flex items-center justify-between mb-6">
-                    <h2 className="font-headline font-black text-xl text-on-surface tracking-tight">
-                      Autopsie du Buzz
-                    </h2>
+                    <h2 className="font-headline font-black text-xl text-on-surface tracking-tight">Autopsie du Buzz</h2>
                     <span className="flex items-center gap-1.5 bg-primary/10 text-primary text-[10px] font-body font-semibold px-3 py-1.5 rounded-full uppercase tracking-wider">
-                      <Sparkles size={12} strokeWidth={1.5} /> Résumé IA
+                      <Sparkles size={12} /> Résumé IA
                     </span>
                   </div>
-                  <div className="text-on-surface">
-                    <RenderMarkdown text={summary} />
-                  </div>
+                  <RenderMarkdown text={summary} />
                 </div>
               ) : (
                 <div className="bg-surface-container rounded-xl p-8 text-center">
                   <p className="text-on-surface-variant font-body text-sm">Résumé non disponible.</p>
                 </div>
               )}
-
               <p className="text-xs text-on-surface-variant/50 font-body flex items-center gap-1.5 px-2">
                 <Sparkles size={12} /> Analysé avec Gemini 2.5 Flash
               </p>
             </div>
           )}
 
-          {/* ─── Onglet 2 : Rapport technique ─── */}
+          {/* ─── Onglet 2 : Rapport technique V3 ─── */}
           {activeTab === 'technical' && (
             <div className="space-y-3">
+              {/* Vue d'ensemble */}
               {overview && (
-                <AccordionSection title="Vue d'ensemble" defaultOpen>
-                  <div className="grid grid-cols-4 gap-3">
-                    {Object.entries(overview).map(([k, v]) => (
-                      <div key={k} className="bg-surface-container/50 rounded-lg p-3">
-                        <p className="text-[10px] font-body text-on-surface-variant/60 uppercase tracking-wider">{k.replace(/_/g, ' ')}</p>
-                        <p className="font-body font-medium text-sm text-on-surface mt-0.5">{String(v)}</p>
+                <Section title="Vue d'ensemble" confidence={overview.confidence} defaultOpen>
+                  <div className="space-y-3">
+                    <p className="font-body text-sm text-on-surface"><strong>Moteur dominant :</strong> {overview.dominant_engine_fr}</p>
+                    <p className="font-body text-sm text-on-surface-variant">{overview.summary_fr}</p>
+                    <KVGrid data={{ type: overview.video_type, durée: `${overview.duration_sec}s`, production: overview.estimated_production_level, modèle_recommandé: overview.recommended_clone_model, audio: overview.audio_strategy }} />
+                    {overview.recommended_clone_model_rationale_fr && <p className="text-xs text-on-surface-variant/60 font-body mt-2">{overview.recommended_clone_model_rationale_fr}</p>}
+                  </div>
+                </Section>
+              )}
+
+              {/* Hook */}
+              {hook && (
+                <Section title="Analyse du Hook" confidence={hook.confidence}>
+                  <div className="space-y-3">
+                    <div className="flex items-center gap-3">
+                      <span className={`text-xs font-body font-bold px-2.5 py-1 rounded-full ${hook.hook_score >= 7 ? 'bg-green-100 text-green-700' : hook.hook_score >= 4 ? 'bg-orange-100 text-orange-700' : 'bg-surface-container-high text-on-surface-variant'}`}>
+                        Hook {hook.hook_score}/10
+                      </span>
+                      <span className="text-xs font-body text-on-surface-variant">{hook.hook_type}</span>
+                    </div>
+                    <p className="font-body text-sm text-on-surface-variant">{hook.hook_mechanic_fr}</p>
+                    <p className="text-xs text-on-surface-variant/60 font-body"><strong>Scroll-stop :</strong> {hook.scroll_stop_element_fr}</p>
+                  </div>
+                </Section>
+              )}
+
+              {/* Structure narrative */}
+              {narrative && (
+                <Section title="Structure narrative" confidence={narrative.confidence}>
+                  <p className="font-body text-sm text-on-surface mb-2"><strong>Formule :</strong> <code className="bg-surface-container-high/50 px-2 py-0.5 rounded text-xs font-mono">{narrative.skeleton_abstract_fr}</code></p>
+                  <p className="font-body text-sm text-on-surface-variant">{narrative.tension_curve_fr}</p>
+                  {narrative.skeleton_steps?.length > 0 && (
+                    <div className="mt-3 flex items-center gap-2 flex-wrap">
+                      {narrative.skeleton_steps.map((s, i) => (
+                        <span key={i} className="bg-surface-container/50 rounded-lg px-3 py-1.5 text-xs font-body">
+                          <strong>{s.start_sec}-{s.end_sec}s</strong> {s.step_label_fr}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </Section>
+              )}
+
+              {/* Personnages */}
+              {characters?.length > 0 && (
+                <Section title={`Personnages (${characters.length})`} confidence={characters[0]?.confidence}>
+                  <div className="space-y-3">
+                    {characters.map((c, i) => (
+                      <div key={i} className="bg-surface-container/50 rounded-lg p-4">
+                        <div className="flex items-center justify-between">
+                          <span className="font-body font-semibold text-sm text-on-surface">{c.role_fr}</span>
+                          <ConfidenceBadge confidence={c.extraction_confidence} />
+                        </div>
+                        <p className="text-xs text-on-surface-variant mt-1"><strong>DNA :</strong> {c.character_dna_en}</p>
+                        <p className="text-xs text-on-surface-variant/60 mt-1">Frame : {c.best_frame_sec_estimate}s (±{c.frame_search_window_sec?.join('-')}s)</p>
                       </div>
                     ))}
                   </div>
-                </AccordionSection>
+                </Section>
               )}
 
-              {hook && (
-                <AccordionSection title="Analyse du Hook">
-                  <p className="text-sm font-body text-on-surface-variant">{hook.description}</p>
-                  <div className="mt-3 grid grid-cols-3 gap-3">
-                    <div className="bg-surface-container/50 rounded-lg p-3">
-                      <p className="text-[10px] font-body text-on-surface-variant/60 uppercase">Type</p>
-                      <p className="font-body font-medium text-sm">{hook.hook_type}</p>
-                    </div>
-                    <div className="bg-surface-container/50 rounded-lg p-3">
-                      <p className="text-[10px] font-body text-on-surface-variant/60 uppercase">Trigger</p>
-                      <p className="font-body font-medium text-sm">{hook.psychological_trigger}</p>
-                    </div>
-                    <div className="bg-surface-container/50 rounded-lg p-3">
-                      <p className="text-[10px] font-body text-on-surface-variant/60 uppercase">Score</p>
-                      <p className="font-body font-bold text-lg text-primary">{hook.hook_score}/100</p>
-                    </div>
+              {/* Scènes */}
+              {scenes?.length > 0 && (
+                <Section title={`Scènes (${scenes.length})`} confidence={scenes[0]?.confidence}>
+                  <div className="space-y-3">
+                    {scenes.map((s, i) => (
+                      <div key={i} className="bg-surface-container/50 rounded-lg p-4">
+                        <div className="flex items-center justify-between">
+                          <span className="font-body font-semibold text-sm text-on-surface">{s.label_fr} ({s.start_sec}-{s.end_sec}s)</span>
+                          <div className="flex items-center gap-1">
+                            {s.dominant_colors?.map((c, j) => <div key={j} className="w-4 h-4 rounded-full" style={{ backgroundColor: c }} title={c} />)}
+                          </div>
+                        </div>
+                        <p className="text-xs text-on-surface-variant mt-1">{s.location_description_en}</p>
+                        <p className="text-xs text-on-surface-variant/60 mt-1">{s.lighting_kelvin_estimate}K — {s.mood_fr}</p>
+                      </div>
+                    ))}
                   </div>
-                </AccordionSection>
+                </Section>
               )}
 
-              {structure && (
-                <AccordionSection title="Structure narrative">
-                  <p className="text-sm font-body"><strong>Type :</strong> {structure.type}</p>
-                  {structure.beats && <p className="text-sm font-body text-on-surface-variant mt-1"><strong>Beats :</strong> {structure.beats.join(' → ')}</p>}
-                  {structure.loop_potential && <p className="text-sm font-body text-on-surface-variant mt-1"><strong>Loop :</strong> {structure.loop_potential}</p>}
-                </AccordionSection>
-              )}
-
-              {report.shot_list && (
-                <AccordionSection title={`Shot list (${report.shot_list.length} plans)`}>
+              {/* Shots */}
+              {shots && (
+                <Section title={`Plans (${shots.total_shots})`} confidence={shots.confidence}>
+                  <p className="text-xs text-on-surface-variant mb-3">Durée moyenne : {shots.avg_shot_duration_sec?.toFixed(1)}s</p>
                   <div className="overflow-x-auto">
                     <table className="w-full text-xs font-body">
-                      <thead>
-                        <tr className="text-on-surface-variant/60 uppercase tracking-wider">
-                          <th className="text-left py-2 pr-3">#</th>
-                          <th className="text-left py-2 pr-3">Durée</th>
-                          <th className="text-left py-2 pr-3">Caméra</th>
-                          <th className="text-left py-2">Action</th>
-                        </tr>
-                      </thead>
+                      <thead><tr className="text-on-surface-variant/60 uppercase tracking-wider">
+                        <th className="text-left py-2 pr-2">#</th><th className="text-left py-2 pr-2">Durée</th><th className="text-left py-2 pr-2">Cadrage</th><th className="text-left py-2">Action</th>
+                      </tr></thead>
                       <tbody>
-                        {report.shot_list.map((shot, i) => (
+                        {shots.shots?.map((s, i) => (
                           <tr key={i} className="text-on-surface">
-                            <td className="py-2 pr-3 text-on-surface-variant/50">{shot.shot_number}</td>
-                            <td className="py-2 pr-3">{shot.start_sec}-{shot.end_sec}s</td>
-                            <td className="py-2 pr-3">{shot.camera}</td>
-                            <td className="py-2">{shot.action}</td>
+                            <td className="py-1.5 pr-2 text-on-surface-variant/50">{s.shot_number}</td>
+                            <td className="py-1.5 pr-2">{s.start_sec}-{s.end_sec}s</td>
+                            <td className="py-1.5 pr-2">{s.framing_en}</td>
+                            <td className="py-1.5">{s.action_fr}</td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   </div>
-                </AccordionSection>
+                </Section>
               )}
 
+              {/* Audio */}
+              {audio && (
+                <Section title="Direction audio" confidence={audio.confidence}>
+                  <div className="space-y-2 text-sm font-body text-on-surface-variant">
+                    {audio.has_voice && <p><strong>Voix :</strong> {audio.voice_analysis?.voice_type_fr} — {audio.voice_analysis?.tone_fr}</p>}
+                    {audio.has_music && <p><strong>Musique :</strong> {audio.music_analysis?.genre_en} ~{audio.music_analysis?.bpm_estimate} BPM <ConfidenceBadge confidence={audio.music_analysis?.bpm_confidence} /></p>}
+                    {audio.suno_prompt_en && <><p className="text-xs text-on-surface-variant/60 mt-2">Prompt Suno :</p><CopyBlock text={audio.suno_prompt_en} /></>}
+                  </div>
+                </Section>
+              )}
+
+              {/* Rythme */}
               {rhythm && (
-                <AccordionSection title="Rythme et montage">
-                  <div className="grid grid-cols-3 gap-3">
-                    <div className="bg-surface-container/50 rounded-lg p-3">
-                      <p className="text-[10px] font-body text-on-surface-variant/60 uppercase">Cuts/5s</p>
-                      <p className="font-body font-medium text-sm">{rhythm.avg_cuts_per_5s}</p>
-                    </div>
-                    <div className="bg-surface-container/50 rounded-lg p-3">
-                      <p className="text-[10px] font-body text-on-surface-variant/60 uppercase">Pacing</p>
-                      <p className="font-body font-medium text-sm">{rhythm.pacing}</p>
-                    </div>
-                    <div className="bg-surface-container/50 rounded-lg p-3">
-                      <p className="text-[10px] font-body text-on-surface-variant/60 uppercase">Transitions</p>
-                      <p className="font-body font-medium text-sm">{rhythm.transitions?.join(', ')}</p>
-                    </div>
-                  </div>
-                </AccordionSection>
+                <Section title="Rythme & Montage" confidence={rhythm.confidence}>
+                  <KVGrid data={{ pacing: rhythm.pacing_fr, cuts_par_min: rhythm.cuts_per_minute, style: rhythm.editing_style_en, sync_audio: rhythm.sync_audio_visual ? 'Oui' : 'Non' }} />
+                </Section>
               )}
 
-              {clipPlan && clipPlan.length > 0 && (
-                <AccordionSection title={`Prompts de clonage (${clipPlan.length} clips)`}>
-                  <div className="space-y-3">
-                    {clipPlan.map((clip, i) => (
-                      <div key={i}>
-                        <p className="text-xs font-body font-semibold text-on-surface">
-                          Clip {clip.clip_number} ({clip.start_sec}-{clip.end_sec}s)
-                        </p>
-                        <CopyBlock text={clip.ai_video_prompt} />
-                      </div>
-                    ))}
-                  </div>
-                </AccordionSection>
+              {/* Rétention */}
+              {retention && (
+                <Section title="Rétention" confidence={retention.confidence}>
+                  <span className={`text-xs font-body font-bold px-2.5 py-1 rounded-full ${retention.retention_score >= 7 ? 'bg-green-100 text-green-700' : 'bg-orange-100 text-orange-700'}`}>
+                    Rétention {retention.retention_score}/10
+                  </span>
+                  <p className="font-body text-sm text-on-surface-variant mt-2">{retention.rewatch_triggers_fr}</p>
+                </Section>
               )}
 
-              {report.engagement_drivers && (
-                <AccordionSection title="Engagement drivers">
+              {/* Engagement */}
+              {engagement && (
+                <Section title="Engagement" confidence={engagement.confidence}>
                   <div className="grid grid-cols-2 gap-3">
-                    {Object.entries(report.engagement_drivers).map(([k, v]) => (
-                      <div key={k} className="bg-surface-container/50 rounded-lg p-3">
-                        <p className="text-[10px] font-body text-on-surface-variant/60 uppercase">{k.replace(/_/g, ' ')}</p>
+                    {['comment_drivers_fr', 'share_drivers_fr', 'save_drivers_fr'].map(key => (
+                      <div key={key} className="bg-surface-container/50 rounded-lg p-3">
+                        <p className="text-[10px] font-body text-on-surface-variant/60 uppercase">{key.replace(/_fr$/, '').replace(/_/g, ' ')}</p>
                         <ul className="mt-1 text-xs font-body text-on-surface-variant">
-                          {(Array.isArray(v) ? v : [v]).map((item, j) => <li key={j}>• {item}</li>)}
+                          {engagement[key]?.map((item, j) => <li key={j}>• {item}</li>)}
                         </ul>
                       </div>
                     ))}
                   </div>
-                </AccordionSection>
+                </Section>
               )}
 
-              {report.brand_adaptation && (
-                <AccordionSection title="Adaptation marque">
-                  <div className="space-y-2 text-sm font-body text-on-surface-variant">
-                    <p><strong>Mécanique transférable :</strong> {report.brand_adaptation.transferable_mechanic}</p>
-                    <p><strong>Insertion produit :</strong> {report.brand_adaptation.product_insertion}</p>
-                    <p><strong>CTA :</strong> {report.brand_adaptation.cta}</p>
+              {/* Stratégie clone */}
+              {cloneStrategy && (
+                <Section title="Stratégie de clonage" confidence={cloneStrategy.confidence}>
+                  <div className="space-y-3">
+                    <div>
+                      <p className="text-xs font-body font-semibold text-green-600 mb-1">✅ À copier</p>
+                      <ul className="text-xs font-body text-on-surface-variant space-y-1">
+                        {cloneStrategy.copy_this_fr?.map((item, i) => <li key={i}>• {item}</li>)}
+                      </ul>
+                    </div>
+                    <div>
+                      <p className="text-xs font-body font-semibold text-red-500 mb-1">❌ À ne pas copier</p>
+                      <ul className="text-xs font-body text-on-surface-variant space-y-1">
+                        {cloneStrategy.avoid_this_fr?.map((item, i) => <li key={i}>• {item}</li>)}
+                      </ul>
+                    </div>
                   </div>
-                </AccordionSection>
+                </Section>
+              )}
+
+              {/* Qualité & incertitudes */}
+              {quality && (
+                <Section title="Qualité de l'analyse" confidence={quality.overall_analysis_confidence}>
+                  <p className="font-body text-sm text-on-surface-variant">{quality.limitations_fr}</p>
+                  {quality.sections_requiring_human_review?.length > 0 && (
+                    <div className="mt-3">
+                      <p className="text-xs font-body font-semibold text-on-surface-variant mb-1">Sections à vérifier :</p>
+                      <ul className="text-xs font-body text-on-surface-variant/60 space-y-0.5">
+                        {quality.sections_requiring_human_review.map((s, i) => <li key={i}>• {s}</li>)}
+                      </ul>
+                    </div>
+                  )}
+                </Section>
+              )}
+            </div>
+          )}
+
+          {/* ─── Onglet 3 : Prompts de clonage ─── */}
+          {activeTab === 'cloning' && (
+            <div className="space-y-3">
+              {cloning?.cloningError && (
+                <div className="bg-orange-50 rounded-xl p-4 flex items-center gap-2 mb-3">
+                  <AlertTriangle size={16} className="text-orange-500" />
+                  <p className="text-sm text-orange-800 font-body">Les prompts de clonage n'ont pas pu être générés : {cloning.cloningError}</p>
+                </div>
+              )}
+
+              {clipPrompts?.map((clip, i) => (
+                <Section key={i} title={`Clip ${clip.shot_number} (${clip.start_sec}-${clip.end_sec}s)`} confidence={clip.prompt_confidence} defaultOpen={i === 0}>
+                  <div className="space-y-3">
+                    <div>
+                      <p className="text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-wider mb-1">Prompt I2V (8 couches)</p>
+                      <CopyBlock text={clip.i2v_prompt_canonical_en} />
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-wider mb-1">Movement only</p>
+                      <CopyBlock text={clip.movement_only_prompt_en} />
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-wider mb-1">Negative prompt</p>
+                      <CopyBlock text={clip.negative_prompt_en} />
+                    </div>
+                    {clip.reference_images?.length > 0 && (
+                      <div>
+                        <p className="text-[10px] font-body font-semibold text-on-surface-variant uppercase tracking-wider mb-1">Images de référence</p>
+                        <div className="flex flex-wrap gap-2">
+                          {clip.reference_images.map((img, j) => (
+                            <span key={j} className={`text-[10px] font-body px-2 py-1 rounded-full ${img.extraction_priority === 'critical' ? 'bg-red-100 text-red-700' : img.extraction_priority === 'recommended' ? 'bg-orange-100 text-orange-700' : 'bg-surface-container-high text-on-surface-variant'}`}>
+                              {img.image_role} @ {img.source_timestamp_sec}s ({img.extraction_priority})
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                    {clip.continuity_notes_en && <p className="text-xs text-on-surface-variant/60 font-body"><strong>Continuité :</strong> {clip.continuity_notes_en}</p>}
+                  </div>
+                </Section>
+              ))}
+
+              {/* Brand adaptation */}
+              {brandAdapt && (
+                <Section title="Adaptation marque (3 modes)">
+                  <div className="space-y-3">
+                    {[{ key: 'faithful_clone_fr', label: 'Fidèle' }, { key: 'smart_clone_fr', label: 'Intelligent' }, { key: 'brand_clone_fr', label: 'Marque' }].map(({ key, label }) => {
+                      const mode = brandAdapt[key]
+                      if (!mode) return null
+                      return (
+                        <div key={key} className="bg-surface-container/50 rounded-lg p-4">
+                          <p className="font-body font-semibold text-sm text-on-surface">{label}</p>
+                          <p className="text-xs text-on-surface-variant mt-1">{mode.description_fr}</p>
+                          {mode.difficulty && <span className="text-[10px] font-body text-on-surface-variant/60 mt-1 block">Difficulté : {mode.difficulty}</span>}
+                        </div>
+                      )
+                    })}
+                  </div>
+                </Section>
+              )}
+
+              {!clipPrompts && !cloning?.cloningError && (
+                <div className="bg-surface-container rounded-xl p-8 text-center">
+                  <p className="text-on-surface-variant font-body text-sm">Prompts de clonage non disponibles.</p>
+                </div>
               )}
             </div>
           )}

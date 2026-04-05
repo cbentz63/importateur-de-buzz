@@ -1,5 +1,10 @@
 import express from 'express'
 import cors from 'cors'
+import { readFileSync } from 'fs'
+import { join, dirname } from 'path'
+import { fileURLToPath } from 'url'
+
+const __dirname = dirname(fileURLToPath(import.meta.url))
 
 const app = express()
 app.use(cors())
@@ -7,26 +12,20 @@ app.use(express.json({ limit: '100mb' }))
 
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com'
 
-// ─── PROMPT V3 : Analyse vidéo complète ───
-const PROMPT_V3 = `You are a TikTok video analyst specialized in viral content reverse-engineering. Analyze this video moment by moment and return a strict JSON object with exactly 12 sections. All timestamps must be integers (not strings). Be extremely detailed and specific.
+// ─── Charger les prompts et schemas V3 depuis /prompts/ ───
+const CALL1_PROMPT = readFileSync(join(__dirname, 'prompts/gemini-v3-call1-prompt.md'), 'utf-8')
+const CALL1_SCHEMA = JSON.parse(readFileSync(join(__dirname, 'prompts/gemini-v3-call1-schema.json'), 'utf-8'))
+const CALL2_PROMPT = readFileSync(join(__dirname, 'prompts/gemini-v3-call2-prompt.md'), 'utf-8')
+const CALL2_SCHEMA = JSON.parse(readFileSync(join(__dirname, 'prompts/gemini-v3-call2-schema.json'), 'utf-8'))
 
-Return a JSON object with these exact keys:
+console.log('[Backend] Prompts V3 chargés :', {
+  call1_prompt: CALL1_PROMPT.substring(0, 60) + '...',
+  call1_schema_keys: Object.keys(CALL1_SCHEMA.properties || {}),
+  call2_prompt: CALL2_PROMPT.substring(0, 60) + '...',
+  call2_schema_keys: Object.keys(CALL2_SCHEMA.properties || {}),
+})
 
-"video_overview": { "duration_seconds": int, "category": string, "mood": string, "primary_language": string, "scene_count": int, "has_voice": bool, "has_music": bool, "has_text_overlays": bool },
-"hook_analysis": { "start_sec": int, "end_sec": int, "hook_type": string, "description": string, "psychological_trigger": string, "hook_score": int 0-100 },
-"narrative_structure": { "type": string, "beats": [strings], "twist": string or null, "loop_potential": string },
-"character_bible": { "characters": [{ "id": string, "name_or_role": string, "appearance": string, "clothing_per_scene": [{"scene": int, "outfit": string}], "emotional_arc": string }] },
-"shot_list": [{ "shot_number": int, "start_sec": int, "end_sec": int, "camera": string, "lighting": string, "action": string, "on_screen_text": string or null, "audio": string, "continuity_notes": string }],
-"audio_analysis": { "genre": string, "role": string, "voice_language": string or null, "beat_sync": string },
-"editing_rhythm": { "avg_cuts_per_5s": float, "pacing": string, "transitions": [strings] },
-"retention_mechanics": { "estimated_completion_rate": string, "techniques": [strings], "rewatch_triggers": [strings] },
-"engagement_drivers": { "like_triggers": [strings], "save_triggers": [strings], "share_triggers": [strings], "comment_triggers": [strings] },
-"faithful_clone_blueprint": { "global_style": string, "negative_prompt": string, "clip_plan": [{ "clip_number": int, "start_sec": int, "end_sec": int, "ai_video_prompt": string }] },
-"smart_clone_concept": { "core_invariants": [strings], "variations": [strings], "reskin_idea": string },
-"brand_adaptation": { "transferable_mechanic": string, "product_insertion": string, "cta": string }
-
-Return ONLY the JSON object. No markdown fences, no preamble, no explanation.`
-
+// ─── Prompt FR Autopsie du Buzz (indépendant du pipeline V3 technique) ───
 function buildFrenchPrompt(analysisJson) {
   return `You are a ruthless, ROI-obsessed marketing strategist writing for NANAKIA, a French e-commerce and AI training company.
 Your task: analyze viral TikTok video data (provided as JSON) and write a French marketing report called "Autopsie du Buzz".
@@ -57,75 +56,126 @@ STRUCTURE (follow exactly, output in French):
 
 ## Verdict express
 **Moteur dominant :** **[2-5 word expression]**
-[2-3 short paragraphs. Why this works in business terms, not artistic terms. Name the dominant engine and explain the core mechanism that makes this video a machine to capture attention. Be specific about the business impact.]
+[2-3 short paragraphs. Why this works in business terms, not artistic terms.]
 
 ## Le Hook (les 3 premières secondes)
-[Analyze what stops the scroll. Focus on: immediate readability, anomaly, visual contrast, tension, or curiosity. Explain WHY the thumb freezes. Do not just describe what we see — explain the mechanism. 2-3 paragraphs.]
+[Analyze what stops the scroll. Explain WHY the thumb freezes. 2-3 paragraphs.]
 
 ## Le squelette (structure temporelle)
 **Formule :** \`[Step 1] → [Step 2] → [Step 3] → [Step 4]\`
-[Explain the narrative structure. Why does the viewer stay? What creates tension? What is the payoff? How does the ending loop back to the beginning? 2-3 paragraphs. Focus on the ABSTRACT pattern, not the specific content.]
+[Explain the narrative structure. Focus on the ABSTRACT pattern. 2-3 paragraphs.]
 
 ## Rétention & Engagement
-[What keeps viewers watching until the end? What triggers saves specifically? What triggers shares? Be concrete about the psychological mechanisms. Mention the estimated completion rate and why. 2 paragraphs.]
+[What keeps viewers watching? What triggers saves/shares? 2 paragraphs.]
 
 ## À copier / À ne pas copier
 ✅ **À copier :**
-- [5-7 concrete structural/psychological mechanics to replicate. Each item should be specific enough to act on immediately. Focus on: timing, structure, pacing, hook type, loop technique, audio strategy.]
+- [5-7 concrete structural/psychological mechanics to replicate.]
 
 ❌ **À ne pas copier :**
-- [3-5 cosmetic traps, expensive shortcuts, or surface-level imitations to avoid. Explain WHY each trap doesn't transfer.]
+- [3-5 cosmetic traps to avoid. Explain WHY each trap doesn't transfer.]
 
 ## 3 adaptations e-commerce
-1. **Produit physique (e-commerce) :** [Detailed concrete adaptation. Name a product type. Describe the exact video structure. Executable with a smartphone. 3-4 sentences.]
-2. **Beauté / Santé :** [Detailed concrete adaptation. Name a product type. Describe the exact video structure. 3-4 sentences.]
-3. **SaaS / Infoproduit :** [Detailed concrete adaptation. Name a product type. Describe the exact video structure. 3-4 sentences.]
+1. **Produit physique (e-commerce) :** [Detailed, smartphone-executable. 3-4 sentences.]
+2. **Beauté / Santé :** [3-4 sentences.]
+3. **SaaS / Infoproduit :** [3-4 sentences.]
 
 ## Et maintenant ?
-[3-4 sentences. Brutal loss aversion. Your competitors are analyzing the same trends right now. The gap between analysis and execution is where money is lost. Every hour of delay is a missed wave. End with explicit command to click the "Cloner" button below to generate the video prompts and start producing.]
+[3-4 sentences. Brutal loss aversion. End with explicit command to click the "Cloner" button.]
 
 QUALITY CHECK BEFORE OUTPUT:
-- Is every sentence actionable or clarifying a mechanism? If not, cut it.
-- Does it sound like a tired LinkedIn consultant? Rewrite sharper.
-- Would an e-commerce entrepreneur read this and feel they unlocked a cheat code? If not, sharpen.
-- Is it between 750-1000 words? If under 750, add depth to adaptations and mechanics. If over 1000, cut ruthlessly.
-- Does the "Et maintenant ?" section create genuine urgency to click Cloner? If not, rewrite.
+- Is every sentence actionable? If not, cut it.
+- Is it between 750-1000 words? Adjust if needed.
+- Does "Et maintenant ?" create genuine urgency to click Cloner?
 
 Here is the analysis JSON:
 ${JSON.stringify(analysisJson)}`
 }
 
+// ─── Helper : appel Gemini avec retry + exponential backoff ───
+async function callGemini(geminiApiKey, body, { maxRetries = 2, label = 'Gemini' } = {}) {
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    if (attempt > 0) {
+      const delay = Math.pow(2, attempt) * 5000 // 10s, 20s
+      console.log(`  [${label}] Retry ${attempt}/${maxRetries} dans ${delay / 1000}s...`)
+      await new Promise(r => setTimeout(r, delay))
+    }
+
+    console.log(`  [${label}] Tentative ${attempt + 1}/${maxRetries + 1}...`)
+    const res = await fetch(`${GEMINI_BASE}/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiApiKey}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+
+    if (res.status === 429 && attempt < maxRetries) {
+      console.log(`  [${label}] Rate limit 429 — retry...`)
+      continue
+    }
+
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}))
+      const errMsg = errData?.error?.message || `Erreur ${res.status}`
+      console.log(`  [${label}] Erreur ${res.status} :`, errMsg)
+      if (attempt < maxRetries) continue
+      throw new Error(errMsg)
+    }
+
+    const data = await res.json()
+    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text
+    if (!text) {
+      console.log(`  [${label}] Pas de texte:`, JSON.stringify(data).slice(0, 300))
+      if (attempt < maxRetries) continue
+      throw new Error('Gemini n\'a retourné aucun texte.')
+    }
+
+    return text
+  }
+}
+
+// ─── Helper : parser JSON Gemini (avec réparation) ───
+function parseGeminiJson(text) {
+  const cleaned = text.replace(/^```json\s*/i, '').replace(/\s*```$/i, '').trim()
+  try {
+    return JSON.parse(cleaned)
+  } catch {
+    let repaired = cleaned
+    const o = (repaired.match(/\{/g) || []).length - (repaired.match(/\}/g) || []).length
+    for (let j = 0; j < o; j++) repaired += '}'
+    const b = (repaired.match(/\[/g) || []).length - (repaired.match(/\]/g) || []).length
+    for (let j = 0; j < b; j++) repaired += ']'
+    return JSON.parse(repaired) // lance si irréparable
+  }
+}
+
 // ─── Route POST /api/analyze ───
-// Le frontend envoie l'URL du MP4 (depuis Apify key-value store) + clé Gemini
-// Le backend fait : download → resumable upload Gemini → polling → analyse → résumé
 app.post('/api/analyze', async (req, res) => {
   const { videoDownloadUrl, geminiApiKey, videoInfo } = req.body
   if (!videoDownloadUrl || !geminiApiKey) {
     return res.status(400).json({ error: 'videoDownloadUrl et geminiApiKey requis.', step: 0 })
   }
 
-  req.setTimeout(300000)
-  res.setTimeout(300000)
+  req.setTimeout(600000) // 10 min
+  res.setTimeout(600000)
 
-  let videoBuffer, fileUri, fileName, report, summary
+  let videoBuffer, fileUri, fileName, analysis, cloning, summary
 
-  // ─── ÉTAPE 1 : Télécharger le MP4 depuis l'URL Apify ───
+  // ─── ÉTAPE 1 : Télécharger le MP4 ───
   console.log('=== ÉTAPE 1 : Download MP4 ===', videoDownloadUrl.slice(0, 100))
   try {
     const videoRes = await fetch(videoDownloadUrl)
     if (!videoRes.ok) throw new Error(`HTTP ${videoRes.status} ${videoRes.statusText}`)
     videoBuffer = Buffer.from(await videoRes.arrayBuffer())
-    const sizeMB = (videoBuffer.length / 1024 / 1024).toFixed(1)
-    console.log(`=== Download OK === ${sizeMB} MB`)
+    console.log(`=== Download OK === ${(videoBuffer.length / 1024 / 1024).toFixed(1)} MB`)
     if (videoBuffer.length < 1000) {
-      return res.json({ error: 'Fichier vidéo trop petit (probablement une erreur).', details: `${videoBuffer.length} bytes`, step: 1 })
+      return res.json({ error: 'Fichier vidéo trop petit.', details: `${videoBuffer.length} bytes`, step: 1 })
     }
   } catch (err) {
     console.error('=== ÉCHEC ÉTAPE 1 ===', err.message)
     return res.json({ error: 'Téléchargement de la vidéo échoué.', details: err.message, step: 1 })
   }
 
-  // ─── ÉTAPE 2a : Initier upload resumable Gemini ───
+  // ─── ÉTAPE 2a : Init upload resumable Gemini ───
   console.log('=== ÉTAPE 2a : Init resumable upload ===')
   let uploadUrl
   try {
@@ -142,21 +192,17 @@ app.post('/api/analyze', async (req, res) => {
     })
     if (!initRes.ok) {
       const errText = await initRes.text()
-      console.error('=== Init upload erreur ===', initRes.status, errText.slice(0, 300))
       return res.json({ error: 'Gemini upload init échoué. Vérifiez votre clé API.', details: errText.slice(0, 200), step: 2 })
     }
     uploadUrl = initRes.headers.get('x-goog-upload-url')
-    if (!uploadUrl) {
-      console.error('=== Pas de x-goog-upload-url dans les headers ===')
-      return res.json({ error: 'Gemini n\'a pas retourné d\'URL d\'upload.', step: 2 })
-    }
+    if (!uploadUrl) return res.json({ error: 'Gemini n\'a pas retourné d\'URL d\'upload.', step: 2 })
     console.log('=== Upload URL obtenue ===')
   } catch (err) {
     console.error('=== ÉCHEC ÉTAPE 2a ===', err.message)
-    return res.json({ error: 'Erreur initialisation upload Gemini.', details: err.message, step: 2 })
+    return res.json({ error: 'Erreur initialisation upload.', details: err.message, step: 2 })
   }
 
-  // ─── ÉTAPE 2b : Envoyer le binaire ───
+  // ─── ÉTAPE 2b : Upload binaire ───
   console.log('=== ÉTAPE 2b : Upload binaire ===')
   try {
     const uploadRes = await fetch(uploadUrl, {
@@ -170,122 +216,107 @@ app.post('/api/analyze', async (req, res) => {
     })
     if (!uploadRes.ok) {
       const errText = await uploadRes.text()
-      console.error('=== Upload binaire erreur ===', uploadRes.status, errText.slice(0, 300))
-      return res.json({ error: 'Upload vidéo vers Gemini échoué.', details: errText.slice(0, 200), step: 2 })
+      return res.json({ error: 'Upload vidéo échoué.', details: errText.slice(0, 200), step: 2 })
     }
     const fileInfo = await uploadRes.json()
     fileUri = fileInfo?.file?.uri
     fileName = fileInfo?.file?.name
     console.log('=== Upload OK ===', { fileUri, fileName, state: fileInfo?.file?.state })
-    if (!fileUri) {
-      return res.json({ error: 'Gemini n\'a pas retourné de file URI.', details: JSON.stringify(fileInfo).slice(0, 200), step: 2 })
-    }
+    if (!fileUri) return res.json({ error: 'Gemini n\'a pas retourné de file URI.', step: 2 })
   } catch (err) {
     console.error('=== ÉCHEC ÉTAPE 2b ===', err.message)
-    return res.json({ error: 'Erreur upload vidéo vers Gemini.', details: err.message, step: 2 })
+    return res.json({ error: 'Erreur upload vidéo.', details: err.message, step: 2 })
   }
 
   // ─── ÉTAPE 3 : Polling file status ───
   console.log('=== ÉTAPE 3 : Polling file status ===')
   try {
     let fileReady = false
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 36; i++) { // 3 min max
       const statusRes = await fetch(`${GEMINI_BASE}/v1beta/${fileName}?key=${geminiApiKey}`)
       if (!statusRes.ok) throw new Error(`HTTP ${statusRes.status}`)
       const statusData = await statusRes.json()
-      console.log(`  Poll ${i + 1}/30 : state = ${statusData.state}`)
+      console.log(`  Poll ${i + 1}/36 : state = ${statusData.state}`)
       if (statusData.state === 'ACTIVE') { fileReady = true; break }
-      if (statusData.state === 'FAILED') throw new Error('Gemini a échoué à traiter le fichier vidéo.')
+      if (statusData.state === 'FAILED') throw new Error('Gemini : traitement fichier échoué.')
       await new Promise(r => setTimeout(r, 5000))
     }
     if (!fileReady) throw new Error('Timeout : fichier toujours en traitement.')
     console.log('=== File ACTIVE ===')
   } catch (err) {
     console.error('=== ÉCHEC ÉTAPE 3 ===', err.message)
-    return res.json({ error: 'Traitement vidéo par Gemini échoué.', details: err.message, step: 3 })
+    return res.json({ error: 'Traitement vidéo Gemini échoué.', details: err.message, step: 3 })
   }
 
-  // ─── ÉTAPE 4 : Analyse Prompt V3 (3 retries) ───
-  console.log('=== ÉTAPE 4 : Analyse Gemini ===')
+  // ─── ÉTAPE 4 : Appel 1 — Analyse technique (schema V3 Call 1) ───
+  console.log('=== ÉTAPE 4 : Appel 1 — Analyse technique V3 ===')
   try {
-    for (let attempt = 0; attempt < 3; attempt++) {
-      console.log(`  Tentative ${attempt + 1}/3...`)
-      const analyzeRes = await fetch(`${GEMINI_BASE}/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiApiKey}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [
-            { file_data: { mime_type: 'video/mp4', file_uri: fileUri } },
-            { text: PROMPT_V3 },
-          ] }],
-          generationConfig: { responseMimeType: 'application/json' },
-        }),
-      })
+    const text = await callGemini(geminiApiKey, {
+      systemInstruction: { parts: [{ text: CALL1_PROMPT }] },
+      contents: [{ parts: [
+        { file_data: { mime_type: 'video/mp4', file_uri: fileUri } },
+        { text: 'Analyze this TikTok video according to the system instructions. Return the complete JSON analysis.' },
+      ] }],
+      generationConfig: {
+        responseMimeType: 'application/json',
+        responseSchema: CALL1_SCHEMA,
+      },
+    }, { label: 'Call1-Analyse' })
 
-      if (!analyzeRes.ok) {
-        const errData = await analyzeRes.json().catch(() => ({}))
-        console.log(`  Erreur ${analyzeRes.status} :`, errData?.error?.message)
-        if (attempt < 2) { await new Promise(r => setTimeout(r, 15000)); continue }
-        throw new Error(errData?.error?.message || `Erreur ${analyzeRes.status}`)
-      }
-
-      const analyzeData = await analyzeRes.json()
-      const text = analyzeData?.candidates?.[0]?.content?.parts?.[0]?.text
-      if (!text) {
-        console.log('  Pas de texte:', JSON.stringify(analyzeData).slice(0, 300))
-        if (attempt < 2) { await new Promise(r => setTimeout(r, 15000)); continue }
-        throw new Error('Gemini n\'a retourné aucun texte.')
-      }
-
-      console.log('  Réponse (200 chars):', text.slice(0, 200))
-      const cleaned = text.replace(/^```json\s*/i, '').replace(/\s*```$/i, '').trim()
-      try {
-        report = JSON.parse(cleaned)
-      } catch {
-        // Tenter réparation JSON tronqué
-        let repaired = cleaned
-        const o = (repaired.match(/\{/g) || []).length - (repaired.match(/\}/g) || []).length
-        for (let j = 0; j < o; j++) repaired += '}'
-        const b = (repaired.match(/\[/g) || []).length - (repaired.match(/\]/g) || []).length
-        for (let j = 0; j < b; j++) repaired += ']'
-        try { report = JSON.parse(repaired) } catch {
-          if (attempt < 2) { await new Promise(r => setTimeout(r, 15000)); continue }
-          throw new Error('JSON malformé.')
-        }
-      }
-      console.log('=== Analyse OK ===', { sections: Object.keys(report) })
-      break
-    }
-    if (!report) throw new Error('Analyse échouée après 3 tentatives.')
+    analysis = parseGeminiJson(text)
+    console.log('=== Appel 1 OK ===', { sections: Object.keys(analysis) })
   } catch (err) {
-    console.error('=== ÉCHEC ÉTAPE 4 ===', err.message)
-    return res.json({ error: 'Analyse Gemini échouée.', details: err.message, step: 4 })
+    console.error('=== ÉCHEC ÉTAPE 4 (Appel 1) ===', err.message)
+    return res.json({ error: 'Analyse technique Gemini échouée.', details: err.message, step: 4 })
   }
 
-  // ─── ÉTAPE 5 : Résumé FR ───
-  const promptFR = buildFrenchPrompt(report)
-  console.log('=== ÉTAPE 5 : Résumé FR ===')
+  // ─── ÉTAPE 5 : Appel 2 — Prompts de clonage (schema V3 Call 2) ───
+  console.log('=== ÉTAPE 5 : Appel 2 — Prompts de clonage V3 ===')
+  let cloningError = null
+  try {
+    const text = await callGemini(geminiApiKey, {
+      systemInstruction: { parts: [{ text: CALL2_PROMPT }] },
+      contents: [{ parts: [
+        { file_data: { mime_type: 'video/mp4', file_uri: fileUri } },
+        { text: `Here is the complete technical analysis of the video (JSON):\n\n${JSON.stringify(analysis)}\n\nBased on this analysis and the video, generate the cloning prompts.` },
+      ] }],
+      generationConfig: {
+        responseMimeType: 'application/json',
+        responseSchema: CALL2_SCHEMA,
+      },
+    }, { label: 'Call2-Cloning' })
+
+    cloning = parseGeminiJson(text)
+    console.log('=== Appel 2 OK ===', { clips: cloning?.cloning_prompts?.length || 0 })
+  } catch (err) {
+    console.error('=== ÉCHEC ÉTAPE 5 (Appel 2) — non bloquant ===', err.message)
+    cloningError = err.message
+    // Non bloquant : on continue avec analysis seule
+  }
+
+  // ─── ÉTAPE 6 : Résumé FR — Autopsie du Buzz ───
+  const promptFR = buildFrenchPrompt(analysis)
+  console.log('=== ÉTAPE 6 : Résumé FR ===')
   console.log('=== PROMPT FR UTILISÉ ===', promptFR.substring(0, 200))
   try {
-    const summaryRes = await fetch(`${GEMINI_BASE}/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiApiKey}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contents: [{ parts: [{ text: promptFR }] }] }),
-    })
-    if (summaryRes.ok) {
-      const summaryData = await summaryRes.json()
-      summary = summaryData?.candidates?.[0]?.content?.parts?.[0]?.text || null
-      console.log('=== Résumé OK ===', { length: summary?.length || 0 })
-    } else {
-      const errData = await summaryRes.json().catch(() => ({}))
-      console.log('=== Résumé échoué (non bloquant) ===', errData?.error?.message)
-    }
+    const text = await callGemini(geminiApiKey, {
+      contents: [{ parts: [{ text: promptFR }] }],
+    }, { label: 'Autopsie-FR' })
+    summary = text
+    console.log('=== Résumé OK ===', { length: summary?.length || 0 })
   } catch (err) {
     console.log('=== Résumé FR erreur (non bloquant) ===', err.message)
   }
 
   console.log('=== PIPELINE TERMINÉ ===')
-  res.json({ report, summary: summary || null, videoInfo: videoInfo || null, error: null })
+  res.json({
+    analysis,
+    cloning: cloning || null,
+    cloningError: cloningError || null,
+    summary: summary || null,
+    videoInfo: videoInfo || null,
+    error: null,
+  })
 })
 
 // ─── Error handler global ───
