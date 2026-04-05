@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { HelpCircle, RefreshCw, ExternalLink, RotateCcw, Check, Loader2, XCircle } from 'lucide-react'
+import { RefreshCw, ExternalLink, RotateCcw, Check, Loader2, XCircle, Eye, EyeOff, Bug, Sparkles, Cloud, Video, Clapperboard, Upload, Brain } from 'lucide-react'
 import { clearSupabaseCredentials } from '../lib/supabase'
-import { getApifyToken, setApifyToken, testApifyToken } from '../utils/apify'
+import HelpButton from '../components/HelpButton'
 
 const COUNTRIES = [
   { code: 'FR', label: 'France' },
@@ -34,15 +34,39 @@ const ENRICHMENT_OPTIONS = [
   { value: 'all', label: 'Tous' },
 ]
 
-const API_SERVICES = [
-  { id: 'apify', name: 'Apify', description: 'Scraping TikTok', icon: '🔍' },
-  { id: 'gemini', name: 'Gemini', description: 'Analyse vidéo IA', icon: '✦' },
-  { id: 'cloudinary', name: 'Cloudinary', description: 'Stockage média', icon: '☁' },
-  { id: 'kie', name: 'KIE.ai', description: 'Génération vidéo', icon: '🎬' },
-  { id: 'fal', name: 'Fal.ai', description: 'Montage vidéo', icon: '🎞' },
-  { id: 'uploadpost', name: 'UploadPost', description: 'Publication TikTok', icon: '📤' },
-  { id: 'openrouter', name: 'OpenRouter', description: 'IA avancée', icon: '🤖', optional: true },
+const SERVICES = [
+  { id: 'apify', name: 'Apify', description: 'Scraping TikTok', icon: Bug, lsKey: 'apify_token', placeholder: 'apify_api_...', sectionId: 'onboarding_apify', group: 'detect', testable: true },
+  { id: 'gemini', name: 'Gemini', description: 'Analyse vidéo IA', icon: Sparkles, lsKey: 'gemini_key', placeholder: 'AIza...', sectionId: 'onboarding_gemini', group: 'detect', testable: true },
+  { id: 'kie', name: 'KIE.ai', description: 'Génération vidéo IA', icon: Video, lsKey: 'kie_key', placeholder: 'kie_...', sectionId: 'onboarding_kie', group: 'clone', testable: true },
+  { id: 'cloudinary', name: 'Cloudinary', description: 'Stockage médias', icon: Cloud, lsKey: 'cloudinary_cloud_name', sectionId: 'onboarding_cloudinary', group: 'clone', multiField: true },
+  { id: 'fal', name: 'Fal.ai', description: 'Montage vidéo', icon: Clapperboard, lsKey: 'fal_key', placeholder: 'fal_...', sectionId: 'onboarding_fal', group: 'clone' },
+  { id: 'uploadpost', name: 'UploadPost', description: 'Publication TikTok', icon: Upload, lsKey: 'uploadpost_key', placeholder: 'up_...', sectionId: 'onboarding_uploadpost', group: 'publish' },
+  { id: 'openrouter', name: 'OpenRouter', description: 'IA avancée', icon: Brain, lsKey: 'openrouter_key', placeholder: 'sk-or-...', sectionId: 'onboarding_openrouter', group: 'optional', testable: true, optional: true },
 ]
+
+const GROUPS = [
+  { id: 'detect', emoji: '🔍', label: 'DÉTECTER LES TENDANCES', sub: 'Requis pour le Radar' },
+  { id: 'clone', emoji: '🎬', label: 'CLONER LES VIDÉOS', sub: 'Requis pour le clonage' },
+  { id: 'publish', emoji: '📱', label: 'PUBLIER', sub: 'Requis pour la publication' },
+  { id: 'optional', emoji: '⚡', label: 'OPTIONNEL', sub: '' },
+]
+
+async function testKey(serviceId, key) {
+  try {
+    switch (serviceId) {
+      case 'apify': return (await fetch(`https://api.apify.com/v2/users/me?token=${key}`)).ok
+      case 'gemini': return (await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${key}`)).ok
+      case 'kie': return (await fetch('https://api.kie.ai/api/v1/user/credits', { headers: { Authorization: `Bearer ${key}` } })).ok
+      case 'openrouter': return (await fetch('https://openrouter.ai/api/v1/models', { headers: { Authorization: `Bearer ${key}` } })).ok
+      default: return true
+    }
+  } catch { return false }
+}
+
+function isServiceConfigured(service) {
+  if (service.multiField) return !!localStorage.getItem('cloudinary_cloud_name')
+  return !!localStorage.getItem(service.lsKey)
+}
 
 export default function Settings() {
   const navigate = useNavigate()
@@ -50,37 +74,152 @@ export default function Settings() {
   const [trendsCount, setTrendsCount] = useState('5')
   const [videosCount, setVideosCount] = useState('10')
   const [enrichment, setEnrichment] = useState('top5')
-  const [connectedServices, setConnectedServices] = useState({})
 
-  // État Apify
-  const [apifyTokenInput, setApifyTokenInput] = useState('')
-  const [apifyStatus, setApifyStatus] = useState('idle') // idle, testing, connected, error
-  const [apifyEditing, setApifyEditing] = useState(false)
+  // Services state
+  const [editing, setEditing] = useState(null)
+  const [tempValue, setTempValue] = useState('')
+  const [statuses, setStatuses] = useState({})
+  const [showPw, setShowPw] = useState({})
+  // Cloudinary multi-champs
+  const [cloudName, setCloudName] = useState('')
+  const [cloudKey, setCloudKey] = useState('')
+  const [cloudSecret, setCloudSecret] = useState('')
 
   useEffect(() => {
-    const token = getApifyToken()
-    if (token) {
-      setApifyTokenInput(token)
-      setApifyStatus('connected')
-      setConnectedServices(prev => ({ ...prev, apify: true }))
-    }
+    // Charger les statuts depuis localStorage
+    const init = {}
+    SERVICES.forEach(s => { init[s.id] = isServiceConfigured(s) ? 'saved' : 'idle' })
+    setStatuses(init)
+    setCloudName(localStorage.getItem('cloudinary_cloud_name') || '')
+    setCloudKey(localStorage.getItem('cloudinary_api_key') || '')
+    setCloudSecret(localStorage.getItem('cloudinary_api_secret') || '')
   }, [])
 
-  const handleApifySave = async () => {
-    if (!apifyTokenInput.trim()) return
-    setApifyStatus('testing')
-    const result = await testApifyToken(apifyTokenInput.trim())
-    if (result.ok) {
-      setApifyToken(apifyTokenInput.trim())
-      setApifyStatus('connected')
-      setConnectedServices(prev => ({ ...prev, apify: true }))
-      setApifyEditing(false)
+  const handleSave = async (service) => {
+    if (service.id === 'cloudinary') {
+      if (!cloudName.trim()) return
+      localStorage.setItem('cloudinary_cloud_name', cloudName.trim())
+      localStorage.setItem('cloudinary_api_key', cloudKey.trim())
+      localStorage.setItem('cloudinary_api_secret', cloudSecret.trim())
+      setStatuses(prev => ({ ...prev, cloudinary: 'saved' }))
+      setEditing(null)
+      return
+    }
+    const val = tempValue.trim()
+    if (!val) return
+    if (service.testable) {
+      setStatuses(prev => ({ ...prev, [service.id]: 'testing' }))
+      const ok = await testKey(service.id, val)
+      if (ok) {
+        localStorage.setItem(service.lsKey, val)
+        setStatuses(prev => ({ ...prev, [service.id]: 'connected' }))
+        setEditing(null)
+        setTempValue('')
+      } else {
+        setStatuses(prev => ({ ...prev, [service.id]: 'error' }))
+      }
     } else {
-      setApifyStatus('error')
+      localStorage.setItem(service.lsKey, val)
+      setStatuses(prev => ({ ...prev, [service.id]: 'saved' }))
+      setEditing(null)
+      setTempValue('')
     }
   }
 
+  const dotColor = (id) => {
+    const s = statuses[id]
+    if (s === 'connected' || s === 'saved') return 'bg-green-500'
+    if (s === 'error') return 'bg-red-500'
+    if (s === 'testing') return 'bg-orange-400 animate-pulse'
+    return 'bg-outline-variant/40'
+  }
+
+  const inputClass = "w-full px-3 py-2 rounded-lg bg-surface-container-highest/50 text-xs font-body text-on-surface outline-none focus:ring-2 focus:ring-primary/40"
   const selectClass = "w-full px-4 py-3 rounded-lg bg-surface-container-highest/50 font-body text-sm text-on-surface appearance-none outline-none focus:ring-2 focus:ring-primary/40 transition-all cursor-pointer"
+
+  const renderService = (service) => {
+    const Icon = service.icon
+    const isEd = editing === service.id
+    const configured = statuses[service.id] === 'saved' || statuses[service.id] === 'connected'
+
+    return (
+      <div key={service.id} className="py-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center">
+              <Icon size={16} strokeWidth={1.5} className="text-on-surface-variant" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="font-body font-medium text-sm text-on-surface">{service.name}</span>
+                <div className={`w-2 h-2 rounded-full ${dotColor(service.id)}`} />
+                {service.optional && <span className="text-[10px] text-on-surface-variant/50 font-body italic">(optionnel)</span>}
+              </div>
+              <span className="text-xs text-on-surface-variant font-body">{service.description}</span>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <HelpButton sectionId={service.sectionId} title={service.name} description={service.description} />
+            {!isEd && (
+              <button
+                onClick={() => {
+                  setEditing(service.id)
+                  if (service.id !== 'cloudinary') setTempValue(localStorage.getItem(service.lsKey) || '')
+                }}
+                className="px-3 py-1.5 rounded-lg text-xs font-body font-medium text-on-surface-variant bg-surface-container hover:bg-surface-container-high transition-colors"
+              >
+                {configured ? 'Modifier' : 'Configurer'}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Champs d'édition */}
+        {isEd && service.id === 'cloudinary' ? (
+          <div className="mt-2 ml-11 space-y-2">
+            <input type="text" value={cloudName} onChange={(e) => setCloudName(e.target.value)} placeholder="votre-cloud-name" className={inputClass} autoFocus />
+            <input type="text" value={cloudKey} onChange={(e) => setCloudKey(e.target.value)} placeholder="123456789..." className={inputClass} />
+            <div className="relative">
+              <input type={showPw.cloudinary ? 'text' : 'password'} value={cloudSecret} onChange={(e) => setCloudSecret(e.target.value)} placeholder="API Secret..." className={`${inputClass} pr-9`} />
+              <button type="button" onClick={() => setShowPw(p => ({ ...p, cloudinary: !p.cloudinary }))} className="absolute right-2 top-1/2 -translate-y-1/2 text-on-surface-variant/30 hover:text-on-surface-variant transition-colors">
+                {showPw.cloudinary ? <EyeOff size={14} /> : <Eye size={14} />}
+              </button>
+            </div>
+            <div className="flex items-center gap-2">
+              <button onClick={() => handleSave(service)} disabled={!cloudName.trim()} className="px-3 py-2 rounded-lg text-xs font-body font-medium bg-primary text-on-primary hover:bg-primary/90 disabled:opacity-40 transition-colors flex items-center gap-1">
+                <Check size={12} strokeWidth={2} /> Sauver
+              </button>
+              <button onClick={() => setEditing(null)} className="text-on-surface-variant/40 hover:text-on-surface-variant transition-colors"><XCircle size={16} strokeWidth={1.5} /></button>
+            </div>
+          </div>
+        ) : isEd ? (
+          <div className="mt-2 ml-11 flex items-center gap-2">
+            <div className="relative flex-1">
+              <input
+                type={showPw[service.id] ? 'text' : 'password'}
+                value={tempValue}
+                onChange={(e) => { setTempValue(e.target.value); setStatuses(prev => ({ ...prev, [service.id]: isServiceConfigured(service) ? 'saved' : 'idle' })) }}
+                placeholder={service.placeholder}
+                className={`${inputClass} pr-9`}
+                autoFocus
+                onKeyDown={(e) => e.key === 'Enter' && handleSave(service)}
+              />
+              <button type="button" onClick={() => setShowPw(p => ({ ...p, [service.id]: !p[service.id] }))} className="absolute right-2 top-1/2 -translate-y-1/2 text-on-surface-variant/30 hover:text-on-surface-variant transition-colors">
+                {showPw[service.id] ? <EyeOff size={14} /> : <Eye size={14} />}
+              </button>
+            </div>
+            <button onClick={() => handleSave(service)} disabled={!tempValue.trim() || statuses[service.id] === 'testing'}
+              className="px-3 py-2 rounded-lg text-xs font-body font-medium bg-primary text-on-primary hover:bg-primary/90 disabled:opacity-40 transition-colors flex items-center gap-1 whitespace-nowrap">
+              {statuses[service.id] === 'testing' ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} strokeWidth={2} />}
+              {service.testable ? 'Tester' : 'Sauver'}
+            </button>
+            <button onClick={() => { setEditing(null); setTempValue('') }} className="text-on-surface-variant/40 hover:text-on-surface-variant transition-colors"><XCircle size={16} strokeWidth={1.5} /></button>
+          </div>
+        ) : null}
+        {statuses[service.id] === 'error' && <p className="mt-1 ml-11 text-[10px] text-error font-body">Clé invalide. Vérifiez et réessayez.</p>}
+      </div>
+    )
+  }
 
   return (
     <div>
@@ -92,117 +231,73 @@ export default function Settings() {
         {/* ─── Colonne gauche : Paramètres Radar ─── */}
         <div className="space-y-8">
           <div className="bg-surface-container-lowest rounded-xl p-8 shadow-ambient">
-            <h2 className="font-headline font-black text-xs text-on-surface-variant uppercase tracking-widest mb-6">
-              Paramètres par défaut du Radar
-            </h2>
+            <div className="flex items-center justify-between mb-6">
+              <h2 className="font-headline font-black text-xs text-on-surface-variant uppercase tracking-widest">
+                Paramètres par défaut du Radar
+              </h2>
+              <HelpButton sectionId="radar_overview" title="Paramètres Radar" description="Configurez les paramètres par défaut pour le scan des tendances." />
+            </div>
 
             <div className="space-y-5">
               <div>
-                <label className="block text-sm font-body font-medium text-on-surface mb-1.5">
-                  Pays par défaut
-                </label>
-                <select
-                  value={country}
-                  onChange={(e) => setCountry(e.target.value)}
-                  className={selectClass}
-                >
-                  {COUNTRIES.map(c => (
-                    <option key={c.code} value={c.code}>{c.label}</option>
-                  ))}
+                <label className="block text-sm font-body font-medium text-on-surface mb-1.5">Pays par défaut</label>
+                <select value={country} onChange={(e) => setCountry(e.target.value)} className={selectClass}>
+                  {COUNTRIES.map(c => <option key={c.code} value={c.code}>{c.label}</option>)}
                 </select>
               </div>
-
               <div>
-                <label className="block text-sm font-body font-medium text-on-surface mb-1.5">
-                  Nombre de trends
-                </label>
-                <select
-                  value={trendsCount}
-                  onChange={(e) => setTrendsCount(e.target.value)}
-                  className={selectClass}
-                >
-                  {[3, 5, 10, 15, 20].map(n => (
-                    <option key={n} value={n}>{n}</option>
-                  ))}
+                <label className="block text-sm font-body font-medium text-on-surface mb-1.5">Nombre de trends</label>
+                <select value={trendsCount} onChange={(e) => setTrendsCount(e.target.value)} className={selectClass}>
+                  {[3, 5, 10, 15, 20].map(n => <option key={n} value={n}>{n}</option>)}
                 </select>
               </div>
-
               <div>
-                <label className="block text-sm font-body font-medium text-on-surface mb-1.5">
-                  Nombre de vidéos par exploration
-                </label>
-                <select
-                  value={videosCount}
-                  onChange={(e) => setVideosCount(e.target.value)}
-                  className={selectClass}
-                >
-                  {[5, 10, 15, 20, 30].map(n => (
-                    <option key={n} value={n}>{n}</option>
-                  ))}
+                <label className="block text-sm font-body font-medium text-on-surface mb-1.5">Nombre de vidéos par exploration</label>
+                <select value={videosCount} onChange={(e) => setVideosCount(e.target.value)} className={selectClass}>
+                  {[5, 10, 15, 20, 30].map(n => <option key={n} value={n}>{n}</option>)}
                 </select>
               </div>
-
               <div>
-                <label className="block text-sm font-body font-medium text-on-surface mb-1.5">
-                  Enrichissement profils
-                </label>
-                <select
-                  value={enrichment}
-                  onChange={(e) => setEnrichment(e.target.value)}
-                  className={selectClass}
-                >
-                  {ENRICHMENT_OPTIONS.map(o => (
-                    <option key={o.value} value={o.value}>{o.label}</option>
-                  ))}
+                <label className="block text-sm font-body font-medium text-on-surface mb-1.5">Enrichissement profils</label>
+                <select value={enrichment} onChange={(e) => setEnrichment(e.target.value)} className={selectClass}>
+                  {ENRICHMENT_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               </div>
             </div>
 
-            <button className="mt-6 w-full py-3 rounded-lg font-body font-medium text-sm text-primary bg-transparent hover:bg-primary/5 transition-colors"
-              style={{ border: '1.5px solid #E85D22' }}
-            >
+            <button className="mt-6 w-full py-3 rounded-lg font-body font-medium text-sm text-primary bg-transparent hover:bg-primary/5 transition-colors" style={{ border: '1.5px solid #E85D22' }}>
               Enregistrer
             </button>
           </div>
 
           {/* À propos */}
           <div className="bg-surface-container-lowest rounded-xl p-8 shadow-ambient">
-            <h2 className="font-headline font-black text-xs text-on-surface-variant uppercase tracking-widest mb-4">
-              À propos
-            </h2>
+            <h2 className="font-headline font-black text-xs text-on-surface-variant uppercase tracking-widest mb-4">À propos</h2>
             <div className="space-y-1">
               <p className="font-body text-sm font-medium text-on-surface">
                 Importateur de Buzz v1.0
-                <span className="ml-2 bg-green-100 text-green-700 text-xs font-medium px-2 py-0.5 rounded-full">
-                  LATEST
-                </span>
+                <span className="ml-2 bg-green-100 text-green-700 text-xs font-medium px-2 py-0.5 rounded-full">LATEST</span>
               </p>
-              <p className="font-body text-sm text-on-surface-variant">
-                Par NANAKIA — nanakia.fr
-              </p>
-              <p className="font-body text-xs text-on-surface-variant/60 mt-2">
-                Formation : Importateur de Buzz
-              </p>
+              <p className="font-body text-sm text-on-surface-variant">Par NANAKIA — nanakia.fr</p>
+              <p className="font-body text-xs text-on-surface-variant/60 mt-2">Formation : Importateur de Buzz</p>
             </div>
-            <button
-              onClick={() => navigate('/hub')}
-              className="mt-6 w-full bg-secondary hover:bg-secondary/90 text-on-secondary font-body font-medium text-sm px-6 py-3 rounded-lg transition-colors flex items-center justify-center gap-2"
-            >
-              Accéder au Hub NANAKIA
-              <ExternalLink size={16} strokeWidth={1.5} />
+            <button onClick={() => navigate('/hub')} className="mt-6 w-full bg-secondary hover:bg-secondary/90 text-on-secondary font-body font-medium text-sm px-6 py-3 rounded-lg transition-colors flex items-center justify-center gap-2">
+              Accéder au Hub NANAKIA <ExternalLink size={16} strokeWidth={1.5} />
             </button>
-
             <button
               onClick={() => {
-                if (window.confirm('Réinitialiser l\'application ? Les identifiants Supabase seront effacés et vous serez redirigé vers l\'onboarding.')) {
+                if (window.confirm('Réinitialiser l\'application ? Les identifiants seront effacés et vous serez redirigé vers l\'onboarding.')) {
                   clearSupabaseCredentials()
+                  // Effacer aussi toutes les clés API
+                  SERVICES.forEach(s => localStorage.removeItem(s.lsKey))
+                  localStorage.removeItem('cloudinary_api_key')
+                  localStorage.removeItem('cloudinary_api_secret')
                   navigate('/onboarding')
                 }
               }}
               className="mt-3 w-full py-2.5 rounded-lg font-body text-xs font-medium text-error/70 hover:text-error hover:bg-error/5 transition-colors flex items-center justify-center gap-2"
             >
-              <RotateCcw size={14} strokeWidth={1.5} />
-              Réinitialiser l'application
+              <RotateCcw size={14} strokeWidth={1.5} /> Réinitialiser l'application
             </button>
           </div>
         </div>
@@ -213,107 +308,24 @@ export default function Settings() {
             <h2 className="font-headline font-black text-xs text-on-surface-variant uppercase tracking-widest">
               Services connectés
             </h2>
-            <button className="text-on-surface-variant/40 hover:text-on-surface-variant transition-colors">
-              <RefreshCw size={16} strokeWidth={1.5} />
-            </button>
+            <HelpButton sectionId="clone_overview" title="Services connectés" description="Configurez vos clés API pour chaque service externe." />
           </div>
           <p className="text-xs text-on-surface-variant/60 font-body mb-6">
             Les clés API sont stockées localement dans votre navigateur
           </p>
 
-          {/* ─── Apify (câblé) ─── */}
-          <div className="py-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-sm">🔍</div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-body font-medium text-sm text-on-surface">Apify</span>
-                    {apifyStatus === 'connected' && <div className="w-2 h-2 rounded-full bg-green-500" />}
-                    {apifyStatus === 'error' && <div className="w-2 h-2 rounded-full bg-red-500" />}
-                    {(apifyStatus === 'idle' || apifyStatus === 'testing') && <div className="w-2 h-2 rounded-full bg-orange-400" />}
-                  </div>
-                  <span className="text-xs text-on-surface-variant font-body">Scraping TikTok</span>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <HelpCircle size={16} strokeWidth={1.5} className="text-on-surface-variant/40" />
-                {!apifyEditing && (
-                  <button
-                    onClick={() => setApifyEditing(true)}
-                    className="px-4 py-1.5 rounded-lg text-xs font-body font-medium text-on-surface-variant bg-surface-container hover:bg-surface-container-high transition-colors"
-                  >
-                    {apifyStatus === 'connected' ? 'Modifier' : 'Configurer'}
-                  </button>
-                )}
-              </div>
-            </div>
-            {apifyEditing && (
-              <div className="mt-3 flex items-center gap-2">
-                <input
-                  type="text"
-                  value={apifyTokenInput}
-                  onChange={(e) => { setApifyTokenInput(e.target.value); setApifyStatus('idle') }}
-                  placeholder="apify_api_..."
-                  className="flex-1 px-3 py-2 rounded-lg bg-surface-container-highest/50 text-xs font-body text-on-surface outline-none focus:ring-2 focus:ring-primary/40"
-                />
-                <button
-                  onClick={handleApifySave}
-                  disabled={!apifyTokenInput.trim() || apifyStatus === 'testing'}
-                  className="px-3 py-2 rounded-lg text-xs font-body font-medium bg-primary text-on-primary hover:bg-primary/90 disabled:opacity-40 transition-colors flex items-center gap-1"
-                >
-                  {apifyStatus === 'testing' ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} strokeWidth={2} />}
-                  {apifyStatus === 'testing' ? 'Test...' : 'Tester'}
-                </button>
-                <button
-                  onClick={() => { setApifyEditing(false); setApifyTokenInput(getApifyToken()); setApifyStatus(getApifyToken() ? 'connected' : 'idle') }}
-                  className="px-2 py-2 rounded-lg text-xs text-on-surface-variant/50 hover:text-on-surface-variant transition-colors"
-                >
-                  <XCircle size={14} strokeWidth={1.5} />
-                </button>
-              </div>
-            )}
-            {apifyStatus === 'error' && (
-              <p className="mt-2 text-xs text-error font-body">Token invalide. Vérifiez votre clé API Apify.</p>
-            )}
-          </div>
-
-          {/* ─── Autres services (non câblés) ─── */}
-          <div className="space-y-0">
-            {API_SERVICES.filter(s => s.id !== 'apify').map((service) => {
-              const isConnected = !!connectedServices[service.id]
+          <div className="space-y-4">
+            {GROUPS.map(group => {
+              const services = SERVICES.filter(s => s.group === group.id)
+              if (services.length === 0) return null
               return (
-                <div key={service.id} className="flex items-center justify-between py-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-surface-container flex items-center justify-center text-sm">
-                      {service.icon}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-body font-medium text-sm text-on-surface">
-                          {service.name}
-                        </span>
-                        {isConnected && <div className="w-2 h-2 rounded-full bg-green-500" />}
-                        {!isConnected && <div className="w-2 h-2 rounded-full bg-orange-400" />}
-                        {service.optional && (
-                          <span className="text-xs text-on-surface-variant/50 font-body italic">
-                            (optionnel)
-                          </span>
-                        )}
-                      </div>
-                      <span className="text-xs text-on-surface-variant font-body">
-                        {service.description}
-                      </span>
-                    </div>
+                <div key={group.id}>
+                  <div className="flex items-center gap-2 mb-1">
+                    <span className="text-sm">{group.emoji}</span>
+                    <span className="text-[10px] font-body font-bold text-on-surface-variant uppercase tracking-widest">{group.label}</span>
+                    {group.sub && <span className="text-[10px] font-body text-on-surface-variant/50">— {group.sub}</span>}
                   </div>
-                  <div className="flex items-center gap-2">
-                    <button className="text-on-surface-variant/40 hover:text-on-surface-variant transition-colors">
-                      <HelpCircle size={16} strokeWidth={1.5} />
-                    </button>
-                    <button className="px-4 py-1.5 rounded-lg text-xs font-body font-medium text-on-surface-variant bg-surface-container hover:bg-surface-container-high transition-colors">
-                      {isConnected ? 'Modifier' : 'Configurer'}
-                    </button>
-                  </div>
+                  {services.map(renderService)}
                 </div>
               )
             })}
