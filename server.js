@@ -12,17 +12,15 @@ app.use(express.json({ limit: '100mb' }))
 
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com'
 
-// ─── Charger les prompts et schemas V3 depuis /prompts/ ───
+// ─── Charger les prompts V3 depuis /prompts/ ───
+// Les schemas JSON restent comme documentation mais ne sont PAS passés à l'API Gemini
+// (erreur "too many states" si le schema est trop complexe)
 const CALL1_PROMPT = readFileSync(join(__dirname, 'prompts/gemini-v3-call1-prompt.md'), 'utf-8')
-const CALL1_SCHEMA = JSON.parse(readFileSync(join(__dirname, 'prompts/gemini-v3-call1-schema.json'), 'utf-8'))
 const CALL2_PROMPT = readFileSync(join(__dirname, 'prompts/gemini-v3-call2-prompt.md'), 'utf-8')
-const CALL2_SCHEMA = JSON.parse(readFileSync(join(__dirname, 'prompts/gemini-v3-call2-schema.json'), 'utf-8'))
 
 console.log('[Backend] Prompts V3 chargés :', {
-  call1_prompt: CALL1_PROMPT.substring(0, 60) + '...',
-  call1_schema_keys: Object.keys(CALL1_SCHEMA.properties || {}),
-  call2_prompt: CALL2_PROMPT.substring(0, 60) + '...',
-  call2_schema_keys: Object.keys(CALL2_SCHEMA.properties || {}),
+  call1: CALL1_PROMPT.substring(0, 60) + '...',
+  call2: CALL2_PROMPT.substring(0, 60) + '...',
 })
 
 // ─── Prompt FR Autopsie du Buzz (indépendant du pipeline V3 technique) ───
@@ -259,7 +257,6 @@ app.post('/api/analyze', async (req, res) => {
       ] }],
       generationConfig: {
         responseMimeType: 'application/json',
-        responseSchema: CALL1_SCHEMA,
       },
     }, { label: 'Call1-Analyse' })
 
@@ -282,7 +279,6 @@ app.post('/api/analyze', async (req, res) => {
       ] }],
       generationConfig: {
         responseMimeType: 'application/json',
-        responseSchema: CALL2_SCHEMA,
       },
     }, { label: 'Call2-Cloning' })
 
