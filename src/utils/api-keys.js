@@ -13,13 +13,33 @@ export const KEY_DEFINITIONS = [
   { keyName: 'fal', label: 'fal.ai (Assemblage vidéo)', placeholder: 'fal_xxxxxxxxxxxxxxxx', helpUrl: 'https://fal.ai/dashboard/keys', required: true },
 ]
 
+// Mapping entre les clés individuelles (section "Services connectés")
+// et les clés du guard (section "Clés de Recréation")
+const LEGACY_KEY_MAP = {
+  kie: 'kie_key',
+  cloudinary_cloud_name: 'cloudinary_cloud_name',
+  cloudinary_api_key: 'cloudinary_api_key',
+  cloudinary_api_secret: 'cloudinary_api_secret',
+  fal: 'fal_key',
+}
+
 export function getApiKeys() {
+  // Source 1 : objet JSON unifié (section "Clés de Recréation")
+  let keys = {}
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    return raw ? JSON.parse(raw) : {}
-  } catch {
-    return {}
+    if (raw) keys = JSON.parse(raw)
+  } catch { /* ignore */ }
+
+  // Source 2 : clés individuelles (section "Services connectés") — fallback
+  for (const [keyName, legacyKey] of Object.entries(LEGACY_KEY_MAP)) {
+    if (!keys[keyName]?.trim()) {
+      const legacyVal = localStorage.getItem(legacyKey)
+      if (legacyVal?.trim()) keys[keyName] = legacyVal.trim()
+    }
   }
+
+  return keys
 }
 
 export function saveApiKeys(keys) {
