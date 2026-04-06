@@ -9,6 +9,10 @@ import TensionArc from '../components/report/TensionArc'
 import CharacterCard from '../components/report/CharacterCard'
 import SceneCard from '../components/report/SceneCard'
 import ClonePromptsPanel from '../components/report/ClonePromptsPanel'
+import AudioCard from '../components/report/AudioCard'
+import StrategyCard from '../components/report/StrategyCard'
+import ColorPalette from '../components/report/ColorPalette'
+import KelvinGauge from '../components/report/KelvinGauge'
 
 function formatNumber(n) {
   if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M'
@@ -324,55 +328,69 @@ export default function Analysis() {
             </div>
           )}
 
-          {/* ─── Onglet 2 : Rapport technique — rendu dynamique ─── */}
+          {/* ─── Onglet 2 : Rapport technique ─── */}
           {activeTab === 'technical' && (
             <div className="space-y-6">
-              {/* Hero : Score de viralité */}
+              {/* 1. Hero : Score de viralité */}
               <ViralityScore score={video.score || 0} metadata={video} />
 
-              {/* Arc de tension */}
-              <TensionArc
-                emotionalArc={a.narrative_structure?.emotional_arc_fr || a.engagement_retention?.emotional_arc_fr || ''}
-                shotBreakdown={a.editing_rhythm?.shot_breakdown || []}
-                totalDuration={a.duration_sec || metaData.video_length_sec || 15}
-              />
+              {/* 2. Arc de tension */}
+              {(() => {
+                const emotionalArc = a.narrative_structure?.emotional_arc_fr || a.engagement_retention?.emotional_arc_fr || a.narrative_structure?.narrative_arc_fr || ''
+                const shotBk = a.editing_rhythm?.shot_breakdown || []
+                const dur = a.duration_sec || metaData.video_length_sec || 15
+                console.log('[TensionArc] emotionalArc:', emotionalArc?.slice(0, 80), '| shots:', shotBk.length, '| duration:', dur)
+                return emotionalArc ? <TensionArc emotionalArc={emotionalArc} shotBreakdown={shotBk} totalDuration={dur} /> : null
+              })()}
 
-              {/* Personnages */}
-              {(a.character_analysis?.characters || a.characters || []).length > 0 && (
+              {/* 3. Design Audio */}
+              {(a.audio_design || a.audio_direction || a.audio_analysis) && (
+                <AudioCard audioDesign={a.audio_design || a.audio_direction || a.audio_analysis} />
+              )}
+
+              {/* 4. Composition Visuelle — couleurs globales + Kelvin + Scènes */}
+              {a.visual_composition && (
                 <div>
-                  <p className="text-[10px] font-rp font-semibold text-rp-muted uppercase tracking-wider mb-3">🤖 Personnages</p>
-                  <div className="space-y-4">
-                    {(a.character_analysis?.characters || a.characters || []).map((char, i) => (
-                      <CharacterCard key={i} character={char} totalDuration={a.duration_sec || metaData.video_length_sec || 15} />
-                    ))}
+                  <p className="text-[10px] font-rp font-semibold text-rp-muted uppercase tracking-wider mb-3">🎨 Composition Visuelle</p>
+                  {/* Couleurs globales + Kelvin */}
+                  <div className="bg-rp-bg2 rounded-2xl p-6 border border-rp-border mb-4 space-y-4">
+                    {a.visual_composition.aesthetic_fr && <p className="text-sm text-rp-text2 font-rp">{a.visual_composition.aesthetic_fr}</p>}
+                    {a.visual_composition.visual_style_fr && <p className="text-sm text-rp-text2 font-rp">{a.visual_composition.visual_style_fr}</p>}
+                    {a.visual_composition.background_description_fr && <p className="text-sm text-rp-muted font-rp">🏠 {a.visual_composition.background_description_fr}</p>}
+                    {a.visual_composition.dominant_colors && <ColorPalette colors={a.visual_composition.dominant_colors} label="Couleurs dominantes" />}
+                    {a.visual_composition.lighting_kelvin_estimate && (
+                      <div>
+                        <p className="text-[10px] font-rp font-semibold text-rp-muted uppercase tracking-wider mb-1">🌡️ Température lumière</p>
+                        <KelvinGauge kelvin={a.visual_composition.lighting_kelvin_estimate} />
+                      </div>
+                    )}
                   </div>
+                  {/* Scènes individuelles */}
+                  {(a.visual_composition.scene_descriptions || []).length > 0 && (
+                    <div className="space-y-4">
+                      {a.visual_composition.scene_descriptions.map((scene, i) => (
+                        <SceneCard key={i} scene={scene} index={i} />
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 
-              {/* Scènes */}
-              {(a.visual_composition?.scene_descriptions || a.scenes || []).length > 0 && (
-                <div>
-                  <p className="text-[10px] font-rp font-semibold text-rp-muted uppercase tracking-wider mb-3">🎬 Scènes</p>
-                  <div className="space-y-4">
-                    {(a.visual_composition?.scene_descriptions || a.scenes || []).map((scene, i) => (
-                      <SceneCard key={i} scene={scene} index={i} />
-                    ))}
+              {/* 5. Personnages */}
+              {(() => {
+                const chars = a.character_analysis?.characters || a.characters || []
+                const dur = a.duration_sec || metaData.video_length_sec || 15
+                return chars.length > 0 ? (
+                  <div>
+                    <p className="text-[10px] font-rp font-semibold text-rp-muted uppercase tracking-wider mb-3">🤖 Personnages</p>
+                    <div className="space-y-4">
+                      {chars.map((char, i) => <CharacterCard key={i} character={char} totalDuration={dur} />)}
+                    </div>
                   </div>
-                </div>
-              )}
+                ) : null
+              })()}
 
-              {/* Métadonnées en bandeau */}
-              {Object.keys(metaData).length > 0 && (
-                <div className="flex items-center gap-4 flex-wrap px-1 mb-2">
-                  {Object.entries(metaData).map(([k, v]) => (
-                    <span key={k} className="text-xs font-rp text-rp-muted">
-                      <span className="uppercase tracking-wider">{getLabel(k)}</span> : <strong className="text-rp-text2 font-rp-mono">{String(v)}</strong>
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              {/* Sections dynamiques restantes */}
+              {/* 6-12. Sections dynamiques restantes (triées par ordre) */}
               {sections.sort((a, b) => a.order - b.order).map(({ key, label, icon, data, confidence }, i) => (
                 <Section key={key} title={label} icon={icon} confidence={confidence} defaultOpen={i === 0}>
                   {typeof data === 'string' ? (

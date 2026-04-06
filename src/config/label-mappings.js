@@ -11,16 +11,19 @@
  */
 
 // ─── Sections principales (analysis.*) ───
+// Ordre : 1-5 = composants dédiés (ViralityScore, TensionArc, Audio, Visual, Characters)
+// 6+ = sections dynamiques dans cet ordre de lecture
 const SECTIONS = {
-  // Sections Gemini V3
+  // Composants dédiés (rendus en JSX, pas en dynamique)
   audio_design:          { label: 'Design Audio',                icon: '🎵', order: 3 },
-  text_overlay:          { label: 'Texte & Typographie',         icon: '✏️', order: 8 },
-  clone_strategy:        { label: 'Stratégie de Recréation',     icon: '🎯', order: 9 },
-  editing_rhythm:        { label: 'Rythme & Montage',            icon: '✂️', order: 6 },
-  character_analysis:    { label: 'Personnages (Character DNA)', icon: '🤖', order: 5 },
   visual_composition:    { label: 'Composition Visuelle',        icon: '🎨', order: 4 },
+  character_analysis:    { label: 'Personnages (Character DNA)', icon: '🤖', order: 5 },
+  // Sections dynamiques (ordre de lecture dans le rapport)
+  editing_rhythm:        { label: 'Rythme & Montage',            icon: '✂️', order: 6 },
   narrative_structure:   { label: 'Structure Narrative',         icon: '📖', order: 7 },
-  engagement_retention:  { label: 'Engagement & Rétention',      icon: '📊', order: 2 },
+  text_overlay:          { label: 'Texte & Typographie',         icon: '✏️', order: 8 },
+  engagement_retention:  { label: 'Engagement & Rétention',      icon: '📊', order: 9 },
+  clone_strategy:        { label: 'Stratégie de Recréation',     icon: '🎯', order: 11 },
 
   // Clés alternatives (ancien format / variantes Gemini)
   overview:              { label: 'Vue d\'ensemble',             icon: '📋', order: 1 },
@@ -37,18 +40,17 @@ const SECTIONS = {
   audio_direction:       { label: 'Direction Audio',             icon: '🎵', order: 3 },
   audio_analysis:        { label: 'Audio',                       icon: '🎵', order: 3 },
   rhythm_editing:        { label: 'Rythme & Montage',            icon: '✂️', order: 6 },
-  retention_mechanics:   { label: 'Rétention',                   icon: '📊', order: 2 },
-  retention:             { label: 'Rétention',                   icon: '📊', order: 2 },
-  engagement_levers:     { label: 'Engagement',                  icon: '💬', order: 2 },
-  engagement_drivers:    { label: 'Engagement',                  icon: '💬', order: 2 },
-  clone_strategy:        { label: 'Stratégie de Recréation',     icon: '🎯', order: 9 },
-  cloning_strategy:      { label: 'Stratégie de Recréation',     icon: '🎯', order: 9 },
-  quality_uncertainties: { label: 'Qualité & Incertitudes',      icon: '🔍', order: 11 },
-  quality:               { label: 'Qualité & Incertitudes',      icon: '🔍', order: 11 },
-  creator_intent:        { label: 'Intention du Créateur',        icon: '💡', order: 10 },
-  creator_intent_en:     { label: 'Intention du Créateur (EN)',   icon: '💡', order: 10 },
-  creator_intent_fr:     { label: 'Intention du Créateur',        icon: '💡', order: 10 },
-  brand_adaptation:      { label: 'Adaptation Marque',           icon: '🏷️', order: 9 },
+  retention_mechanics:   { label: 'Rétention',                   icon: '📊', order: 9 },
+  retention:             { label: 'Rétention',                   icon: '📊', order: 9 },
+  engagement_levers:     { label: 'Engagement',                  icon: '💬', order: 9 },
+  engagement_drivers:    { label: 'Engagement',                  icon: '💬', order: 9 },
+  cloning_strategy:      { label: 'Stratégie de Recréation',     icon: '🎯', order: 11 },
+  quality_uncertainties: { label: 'Qualité & Incertitudes',      icon: '🔍', order: 10 },
+  quality:               { label: 'Qualité & Incertitudes',      icon: '🔍', order: 10 },
+  creator_intent:        { label: 'Intention du Créateur',        icon: '💡', order: 12 },
+  creator_intent_en:     { label: 'Intention du Créateur (EN)',   icon: '💡', order: 12 },
+  creator_intent_fr:     { label: 'Intention du Créateur',        icon: '💡', order: 12 },
+  brand_adaptation:      { label: 'Adaptation Marque',           icon: '🏷️', order: 11 },
 }
 
 // ─── Champs internes (analysis.section.field) ───
@@ -202,14 +204,19 @@ export const META_KEYS = [
   'number_of_scenes', 'number_of_shots',
   'sections_requiring_human_review',
   'editing_rhythm_confidence', 'duration_sec',
-  'confidence', // confiance globale → badge, pas texte
+  'confidence',
+  'video_metadata', 'tiktok_video_analysis', // données internes
 ]
 
 // ─── Clés déjà rendues par un composant dédié ───
 export const RENDERED_KEYS = [
-  'character_analysis', 'characters', 'character_bible', // → CharacterCards
-  'visual_composition', 'scenes', 'scene_breakdown',     // → SceneCards (couleurs, kelvin)
-  'dominant_colors', 'lighting_kelvin_estimate',          // → ColorPalette / KelvinGauge
+  'character_analysis', 'characters', 'character_bible',   // → CharacterCards
+  'visual_composition', 'scenes', 'scene_breakdown',       // → SceneCards
+  'dominant_colors', 'lighting_kelvin_estimate',            // → ColorPalette / KelvinGauge
+  'audio_design', 'audio_direction', 'audio_analysis',     // → AudioCard
+  'clone_strategy', 'cloning_strategy',                     // → StrategyCard
+  'narrative_structure',                                     // → TensionArc + section narrative
+  'engagement_retention',                                    // → rendu dédié
 ]
 
 /**
