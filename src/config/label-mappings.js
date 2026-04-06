@@ -211,6 +211,7 @@ export const META_KEYS = [
 // ─── Clés rendues par composant dédié OU routées vers un autre onglet ───
 export const RENDERED_KEYS = [
   // Composants dédiés (onglet Rapport Technique)
+  'hook_analysis',
   'character_analysis', 'characters', 'character_bible',
   'visual_composition', 'scenes', 'scene_breakdown',
   'dominant_colors', 'lighting_kelvin_estimate',
