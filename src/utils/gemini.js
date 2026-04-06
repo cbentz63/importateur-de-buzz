@@ -79,9 +79,11 @@ export async function runAnalysisPipeline(tiktokUrl, videoInfo, { onStep, forceR
     '📥 Téléchargement de la vidéo...',
     '☁️ Upload vers Gemini...',
     '⏳ Traitement vidéo...',
-    '🔍 Analyse technique IA...',
-    '🎬 Génération prompts de recréation...',
+    '🎵 Analyse Audio & Hook...',
+    '🎨 Analyse Visuelle...',
+    '📖 Analyse Narrative...',
     '📝 Autopsie du Buzz...',
+    '🎬 Prompts de recréation...',
     '⚙️ Adaptation modèles...',
     '✅ Rapport prêt !',
   ]
@@ -94,7 +96,7 @@ export async function runAnalysisPipeline(tiktokUrl, videoInfo, { onStep, forceR
     const cached = await checkAnalysisCache(tiktokUrl)
     if (cached?.analysis) {
       console.log('[Analyse] Chargé depuis le cache Supabase (créé le', cached.created_at, ')')
-      setStep(7)
+      setStep(9) // Rapport prêt
       return {
         analysis: cached.analysis,
         cloning: cached.cloning,
@@ -141,7 +143,7 @@ export async function runAnalysisPipeline(tiktokUrl, videoInfo, { onStep, forceR
   setStep(1)
   let stepIndex = 1
   const progressTimer = setInterval(() => {
-    stepIndex = Math.min(stepIndex + 1, 5)
+    stepIndex = Math.min(stepIndex + 1, 7) // avance jusqu'à l'étape 7 (Prompts)
     setStep(stepIndex)
   }, 30000)
 
@@ -169,7 +171,7 @@ export async function runAnalysisPipeline(tiktokUrl, videoInfo, { onStep, forceR
 
     // ─── PHASE C : Frontend — Adaptation modèles + sauvegarde ───
 
-    setStep(6)
+    setStep(8) // Adaptation modèles
     let modelVariants = null
     if (data.cloning?.cloning_prompts) {
       try {
@@ -185,7 +187,7 @@ export async function runAnalysisPipeline(tiktokUrl, videoInfo, { onStep, forceR
     // Sauvegarder dans Supabase (non bloquant)
     saveAnalysisToSupabase(tiktokUrl, videoInfo, data.analysis, data.cloning, data.summary)
 
-    setStep(7)
+    setStep(9) // Rapport prêt
     return {
       analysis: data.analysis,
       cloning: data.cloning,

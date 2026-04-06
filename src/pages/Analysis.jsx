@@ -32,7 +32,7 @@ function ConfidenceBadge({ confidence }) {
 
 // ─── Stepper 8 étapes ───
 function AnalysisStepper({ step }) {
-  const steps = ['📥 Téléchargement vidéo', '☁️ Upload vers Gemini', '⏳ Traitement vidéo', '🔍 Analyse technique IA', '🎬 Prompts de recréation', '📝 Autopsie du Buzz', '⚙️ Adaptation modèles', '✅ Rapport prêt']
+  const steps = ['📥 Téléchargement vidéo', '☁️ Upload vers Gemini', '⏳ Traitement vidéo', '🎵 Audio & Hook', '🎨 Analyse Visuelle', '📖 Analyse Narrative', '📝 Autopsie du Buzz', '🎬 Prompts de recréation', '⚙️ Adaptation modèles', '✅ Rapport prêt']
   return (
     <div className="max-w-md mx-auto py-12">
       <div className="relative pl-8">
