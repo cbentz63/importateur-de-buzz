@@ -205,7 +205,8 @@ export const META_KEYS = [
   'sections_requiring_human_review',
   'editing_rhythm_confidence', 'duration_sec',
   'confidence',
-  'video_metadata', 'tiktok_video_analysis', // données internes
+  'video_metadata', 'tiktok_video_analysis',
+  'content_type', 'description_fr', 'description_en', // déjà dans Autopsie
 ]
 
 // ─── Clés rendues par composant dédié OU routées vers un autre onglet ───
