@@ -104,8 +104,8 @@ export default function TensionArc({ emotionalArc, shotBreakdown, totalDuration 
             <svg viewBox={`0 0 ${W} ${H}`} className="w-full" style={{ maxHeight: '180px' }}>
               <defs>
                 <linearGradient id="tensionFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="var(--accent-primary)" stopOpacity="0.15" />
-                  <stop offset="100%" stopColor="var(--accent-primary)" stopOpacity="0" />
+                  <stop offset="0%" stopColor="var(--accent-primary)" stopOpacity="0.1" />
+                  <stop offset="100%" stopColor="var(--accent-primary)" stopOpacity="0.01" />
                 </linearGradient>
               </defs>
 

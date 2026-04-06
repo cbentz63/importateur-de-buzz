@@ -191,7 +191,7 @@ export default function Analysis() {
 
   if (!video) {
     return (
-      <div className="report-dark -m-8 p-8 min-h-screen">
+      <div className="report-premium -m-8 p-8 min-h-screen">
       <div className="max-w-4xl mx-auto py-12 text-center">
         <p className="text-rp-muted font-rp">Aucune vidéo sélectionnée.</p>
         <button onClick={() => navigate('/videos')} className="mt-4 text-rp-accent font-rp font-medium hover:underline">Retour aux vidéos</button>
@@ -218,7 +218,7 @@ export default function Analysis() {
   const humanReview = a.sections_requiring_human_review
 
   return (
-    <div className="report-dark -m-8 p-8 min-h-screen">
+    <div className="report-premium -m-8 p-8 min-h-screen">
     <div className="max-w-4xl mx-auto">
       {/* Breadcrumb */}
       <div className="flex items-center gap-1 text-xs font-rp uppercase tracking-wider mb-1">

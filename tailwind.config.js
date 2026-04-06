@@ -102,8 +102,8 @@ export default {
       boxShadow: {
         "ambient": "4px 12px 32px rgba(17, 28, 45, 0.06)",
         "ambient-hover": "4px 16px 40px rgba(17, 28, 45, 0.10)",
-        // Report premium
-        "rp": "0 4px 24px rgba(0, 0, 0, 0.3)",
+        // Report premium (light mode — soft elevation)
+        "rp": "0 1px 3px rgba(0, 0, 0, 0.08), 0 4px 16px rgba(0, 0, 0, 0.05)",
         "rp-glow": "var(--glow-primary)",
         "rp-glow-success": "var(--glow-success)",
       },
