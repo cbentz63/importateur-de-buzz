@@ -160,6 +160,155 @@ function RenderObject({ data }) {
 // Labels et META_KEYS importés depuis label-mappings.js
 
 // ─── Rendu spécial pour editing_rhythm avec shot_breakdown collapsible ───
+// ─── Génération Markdown complet (3 onglets) ───
+function generateFullMarkdown(video, analysis, cloning, summary) {
+  const a = analysis || {}
+  const fmt = (n) => { if (n >= 1e6) return (n/1e6).toFixed(1)+'M'; if (n >= 1e3) return Math.round(n/1e3)+'K'; return String(n||0) }
+  const date = new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })
+  const lines = []
+  const add = (s) => lines.push(s)
+  const blank = () => lines.push('')
+
+  // Header
+  add(`# Analyse Marketing — ${video.account}`)
+  add(`Score de viralité : ${video.score || '?'}/100 | ${fmt(video.views)} vues | ${fmt(video.likes)} likes | ${fmt(video.shares)} partages | ${fmt(video.saves)} saves`)
+  add(`Analysé le ${date} avec Gemini 2.5 Flash`)
+  blank(); add('---'); blank()
+
+  // 1. Autopsie du Buzz
+  add('# 1. Autopsie du Buzz'); blank()
+  add(summary || '*Résumé non disponible.*')
+  blank(); add('---'); blank()
+
+  // 2. Rapport Technique
+  add('# 2. Rapport Technique'); blank()
+
+  // Hook
+  const hook = a.hook_analysis
+  if (hook) {
+    add('## Analyse du Hook')
+    if (hook.hook_score) add(`- Score : ${hook.hook_score}/100`)
+    if (hook.hook_start_sec != null) add(`- Début : ${hook.hook_start_sec}s → Fin : ${hook.hook_end_sec}s`)
+    if (hook.hook_description_fr) add(`- ${hook.hook_description_fr}`)
+    if (hook.scroll_stop_elements_fr?.length) add(`- Éléments scroll-stop : ${hook.scroll_stop_elements_fr.join(', ')}`)
+    blank()
+  }
+
+  // Audio
+  const audio = a.audio_design
+  if (audio) {
+    add('## Design Audio')
+    if (audio.audio_type) add(`- Type : ${audio.audio_type}`)
+    if (audio.bpm_estimate) add(`- BPM : ${audio.bpm_estimate}`)
+    if (audio.music_genre_fr) add(`- Genre : ${audio.music_genre_fr}`)
+    if (audio.music_mood_fr) add(`- Ambiance : ${audio.music_mood_fr}`)
+    add(`- Copyright : ${audio.is_copyrighted_likely ? 'Musique commerciale probable' : 'Son original'}`)
+    blank()
+  }
+
+  // Visuels
+  const vc = a.visual_composition
+  if (vc) {
+    add('## Composition Visuelle')
+    if (vc.aesthetic_fr) add(`- Esthétique : ${vc.aesthetic_fr}`)
+    if (vc.visual_style_fr) add(`- Style : ${vc.visual_style_fr}`)
+    if (vc.dominant_colors?.length) add(`- Couleurs dominantes : ${vc.dominant_colors.join(', ')}`)
+    if (vc.lighting_kelvin_estimate) add(`- Température lumière : ${vc.lighting_kelvin_estimate}K`)
+    if (vc.background_description_fr) add(`- Décor : ${vc.background_description_fr}`)
+    blank()
+    if (vc.scene_descriptions?.length) {
+      add('### Scènes')
+      vc.scene_descriptions.forEach((s, i) => {
+        add(`- **Scène ${s.scene_id || i+1}** (${s.start_sec||0}s → ${s.end_sec||'?'}s) : ${s.description_fr || ''}`)
+        if (s.camera_position_fr) add(`  - Caméra : ${s.camera_position_fr}`)
+        if (s.dominant_colors?.length) add(`  - Palette : ${s.dominant_colors.join(', ')}`)
+        if (s.lighting_kelvin_estimate) add(`  - Kelvin : ${s.lighting_kelvin_estimate}K`)
+      })
+      blank()
+    }
+  }
+
+  // Personnages
+  const chars = a.character_analysis?.characters || []
+  if (chars.length) {
+    add('## Personnages')
+    chars.forEach(c => {
+      add(`- **${c.character_id}** — DNA : ${c.character_dna_en || ''}`)
+      c.appearances?.forEach(ap => {
+        add(`  - ${ap.action_fr || ''}, ${ap.outfit_fr || ''} (${ap.start_time_sec||0}s → ${ap.end_time_sec||'?'}s)`)
+      })
+    })
+    blank()
+  }
+
+  // Montage
+  const er = a.editing_rhythm
+  if (er) {
+    add('## Rythme & Montage')
+    if (er.shot_count) add(`- Plans : ${er.shot_count}`)
+    if (er.editing_pace_fr) add(`- Rythme : ${er.editing_pace_fr}`)
+    if (er.transitions_fr) add(`- Transitions : ${er.transitions_fr}`)
+    if (er.visual_effects_fr) add(`- Effets : ${er.visual_effects_fr}`)
+    blank()
+  }
+
+  // Narration
+  const ns = a.narrative_structure
+  if (ns) {
+    add('## Structure Narrative')
+    if (ns.narrative_arc_fr) add(`- Arc narratif : ${ns.narrative_arc_fr}`)
+    if (ns.emotional_arc_fr) add(`- Arc émotionnel : ${ns.emotional_arc_fr}`)
+    blank()
+  }
+
+  // Texte
+  const to = a.text_overlay
+  if (to) {
+    add('## Texte & Typographie')
+    if (to.visible_text_fr) add(`- Texte : ${to.visible_text_fr}`)
+    if (to.text_location_fr) add(`- Position : ${to.text_location_fr}`)
+    if (to.font_style_fr) add(`- Style : ${to.font_style_fr}`)
+    blank()
+  }
+
+  blank(); add('---'); blank()
+
+  // 3. Prompts de Recréation
+  add('# 3. Prompts de Recréation'); blank()
+
+  // Audio prompts
+  if (audio?.suno_prompt_en || audio?.udio_prompt_en) {
+    add('## Prompts Audio')
+    if (audio.suno_prompt_en) { add('### Suno'); add('```'); add(audio.suno_prompt_en); add('```'); blank() }
+    if (audio.udio_prompt_en) { add('### Udio'); add('```'); add(audio.udio_prompt_en); add('```'); blank() }
+  }
+
+  // Character DNA
+  if (chars.length) {
+    add('## Character DNA (pour image gen)')
+    chars.forEach(c => {
+      if (c.character_dna_en) { add(`### ${c.character_id}`); add('```'); add(c.character_dna_en); add('```'); blank() }
+    })
+  }
+
+  // Clips I2V
+  const clips = cloning?.clips || cloning?.cloning_prompts || []
+  if (clips.length) {
+    add('## Prompts Vidéo I2V')
+    clips.forEach(clip => {
+      add(`### Clip ${clip.clip_id || clip.shot_number || '?'} (${clip.start_time_sec ?? clip.start_sec ?? '?'}s → ${clip.end_time_sec ?? clip.end_sec ?? '?'}s) — ${clip.clone_mode || 'Faithful'}`)
+      if (clip.i2v_prompt_canonical_en) { add('**Prompt principal :**'); add('```'); add(clip.i2v_prompt_canonical_en); add('```') }
+      if (clip.movement_only_prompt_en) { add('**Mouvement :**'); add('```'); add(clip.movement_only_prompt_en); add('```') }
+      if (clip.negative_prompt_en) { add('**Négatif :**'); add('```'); add(clip.negative_prompt_en); add('```') }
+      if (clip.audio_direction_en) { add('**Direction audio :**'); add('```'); add(clip.audio_direction_en); add('```') }
+      if (clip.continuity_notes_en) add(`**Continuité :** ${clip.continuity_notes_en}`)
+      blank()
+    })
+  }
+
+  return lines.join('\n')
+}
+
 function ShotBreakdownAware({ data, sectionKey }) {
   const [expanded, setExpanded] = useState(false)
 
@@ -281,7 +430,8 @@ export default function Analysis() {
         {analysis && (
           <div className="flex items-center gap-3">
             <button onClick={() => {
-              const blob = new Blob([summary || JSON.stringify(analysis, null, 2)], { type: 'text/markdown' })
+              const md = generateFullMarkdown(video, analysis, cloning, summary)
+              const blob = new Blob([md], { type: 'text/markdown' })
               const el = document.createElement('a'); el.href = URL.createObjectURL(blob); el.download = `analyse-${video.account}.md`; el.click()
             }} className="flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-rp font-medium text-rp-text2 hover:bg-rp-bg3 transition-colors border border-rp-border">
               <Download size={16} /> Télécharger MD
