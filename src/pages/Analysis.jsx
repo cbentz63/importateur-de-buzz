@@ -159,6 +159,37 @@ function RenderObject({ data }) {
 
 // Labels et META_KEYS importés depuis label-mappings.js
 
+// ─── Rendu spécial pour editing_rhythm avec shot_breakdown collapsible ───
+function ShotBreakdownAware({ data, sectionKey }) {
+  const [expanded, setExpanded] = useState(false)
+
+  if (sectionKey === 'editing_rhythm' && data?.shot_breakdown && Array.isArray(data.shot_breakdown)) {
+    const shots = data.shot_breakdown
+    const { shot_breakdown, ...rest } = data
+    const visibleShots = expanded ? shots : shots.slice(0, 3)
+    const remaining = shots.length - 3
+
+    return (
+      <div className="space-y-3">
+        <RenderObject data={rest} />
+        <p className="text-[10px] font-rp font-semibold text-rp-muted uppercase tracking-wider mt-3">{getLabel('shot_breakdown')} ({shots.length})</p>
+        {visibleShots.map((shot, j) => (
+          <div key={j} className="bg-rp-bg3/50 rounded-xl p-4 border border-rp-border">
+            <RenderObject data={shot} />
+          </div>
+        ))}
+        {remaining > 0 && !expanded && (
+          <button onClick={() => setExpanded(true)} className="text-xs font-rp font-medium text-rp-accent hover:underline">
+            Voir les {remaining} plans restants
+          </button>
+        )}
+      </div>
+    )
+  }
+
+  return <RenderObject data={data} />
+}
+
 export default function Analysis() {
   const navigate = useNavigate()
   const location = useLocation()
@@ -457,7 +488,7 @@ export default function Analysis() {
                       ))}
                     </div>
                   ) : typeof data === 'object' ? (
-                    <RenderObject data={data} />
+                    <ShotBreakdownAware data={data} sectionKey={key} />
                   ) : (
                     <p className="font-rp text-sm text-rp-text">{String(data)}</p>
                   )}
