@@ -9,6 +9,7 @@ import TensionArc from '../components/report/TensionArc'
 import CharacterCard from '../components/report/CharacterCard'
 import SceneCard from '../components/report/SceneCard'
 import ClonePromptsPanel from '../components/report/ClonePromptsPanel'
+import RecreatePanel from '../components/report/RecreatePanel'
 import AudioCard from '../components/report/AudioCard'
 import StrategyCard from '../components/report/StrategyCard'
 import ColorPalette from '../components/report/ColorPalette'
@@ -353,6 +354,7 @@ export default function Analysis() {
   const [activeTab, setActiveTab] = useState('autopsy')
   const [isCached, setIsCached] = useState(false)
   const [cachedAt, setCachedAt] = useState(null)
+  const [analysisId, setAnalysisId] = useState(null)
 
   useEffect(() => {
     if (!video?.videoUrl && !video?.raw?.webVideoUrl) return
@@ -380,6 +382,7 @@ export default function Analysis() {
     }
     if (result.modelVariants) setModelVariants(result.modelVariants)
     if (result.summary) setSummary(result.summary)
+    if (result.analysisId) setAnalysisId(result.analysisId)
     if (result.cached) { setIsCached(true); setCachedAt(result.cachedAt) }
     setAnalyzing(false)
   }
@@ -659,6 +662,12 @@ export default function Analysis() {
           {/* ─── Onglet 3 : Prompts de recréation (comment le refaire) ─── */}
           {activeTab === 'cloning' && (
             <div className="space-y-6">
+              {/* Panneau de recréation */}
+              <RecreatePanel
+                videoAnalysisId={analysisId}
+                clips={cloning?.clips || cloning?.cloning_prompts || []}
+              />
+
               {/* Section Audio Prompts (déplacés depuis Rapport Technique) */}
               {(() => {
                 const audio = a.audio_design || a.audio_direction || a.audio_analysis

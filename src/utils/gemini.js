@@ -98,6 +98,7 @@ export async function runAnalysisPipeline(tiktokUrl, videoInfo, { onStep, forceR
       console.log('[Analyse] Chargé depuis le cache Supabase (créé le', cached.created_at, ')')
       setStep(9) // Rapport prêt
       return {
+        analysisId: cached.id,
         analysis: cached.analysis,
         cloning: cached.cloning,
         summary: cached.summary,
