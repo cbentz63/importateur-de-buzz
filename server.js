@@ -363,13 +363,14 @@ app.post('/api/validate-keys', async (req, res) => {
 
   const results = {}
 
-  // KIE.ai — vérification crédits
+  // KIE.ai — vérification crédits (HTTP 200 toujours, statut dans body.code)
   if (api_keys.kie?.trim()) {
     try {
       const r = await fetch('https://api.kie.ai/api/v1/chat/credit', { headers: { Authorization: `Bearer ${api_keys.kie}` } })
       const d = await r.json().catch(() => ({}))
-      results.kie = (r.ok && d.code === 200) ? 'ok' : 'error'
-    } catch { results.kie = 'error' }
+      console.log('[validate-keys] KIE response:', { status: r.status, code: d.code, data: d.data })
+      results.kie = (d.code == 200) ? 'ok' : 'error'
+    } catch (err) { console.log('[validate-keys] KIE error:', err.message); results.kie = 'error' }
   } else { results.kie = 'error' }
 
   // Cloudinary (les 3 clés testées ensemble)
@@ -449,7 +450,7 @@ app.post('/api/recreate', async (req, res) => {
     try {
       const kieRes = await fetch('https://api.kie.ai/api/v1/chat/credit', { headers: { Authorization: `Bearer ${api_keys.kie}` } })
       const kieData = await kieRes.json().catch(() => ({}))
-      keyTests.kie = kieRes.ok && kieData.code === 200
+      keyTests.kie = kieData.code == 200
     } catch { keyTests.kie = false }
 
     try {
