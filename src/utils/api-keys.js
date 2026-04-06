@@ -6,7 +6,7 @@
 const STORAGE_KEY = 'idb_api_keys'
 
 export const KEY_DEFINITIONS = [
-  { keyName: 'kie', label: 'KIE.ai (Seedance / Kling / Grok Imagine)', placeholder: 'kie_xxxxxxxxxxxxxxxx', helpUrl: 'https://kie.ai/settings/api', required: true },
+  { keyName: 'kie', label: 'KIE.ai (Seedance / Kling / Grok Imagine)', placeholder: 'be825e224941121e9edf26f96019...', helpUrl: 'https://kie.ai/fr/api-key', required: true },
   { keyName: 'cloudinary_cloud_name', label: 'Cloudinary — Cloud Name', placeholder: 'my-cloud-name', helpUrl: 'https://console.cloudinary.com/settings', required: true },
   { keyName: 'cloudinary_api_key', label: 'Cloudinary — API Key', placeholder: '123456789012345', helpUrl: 'https://console.cloudinary.com/settings', required: true },
   { keyName: 'cloudinary_api_secret', label: 'Cloudinary — API Secret', placeholder: 'abcDEF-ghiJKL_123', helpUrl: 'https://console.cloudinary.com/settings', required: true },

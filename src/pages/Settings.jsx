@@ -57,7 +57,11 @@ async function testKey(serviceId, key) {
     switch (serviceId) {
       case 'apify': return (await fetch(`https://api.apify.com/v2/users/me?token=${key}`)).ok
       case 'gemini': return (await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${key}`)).ok
-      case 'kie': return (await fetch('https://api.kie.ai/api/v1/user/credits', { headers: { Authorization: `Bearer ${key}` } })).ok
+      case 'kie': {
+        const r = await fetch('https://api.kie.ai/api/v1/chat/credit', { headers: { Authorization: `Bearer ${key}` } })
+        const d = await r.json().catch(() => ({}))
+        return d.code == 200
+      }
       case 'openrouter': return (await fetch('https://openrouter.ai/api/v1/models', { headers: { Authorization: `Bearer ${key}` } })).ok
       default: return true
     }
