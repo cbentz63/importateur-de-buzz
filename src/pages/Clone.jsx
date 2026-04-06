@@ -76,7 +76,16 @@ export default function Clone() {
   const handleLaunch = () => {
     const apiKeys = guardAndGetKeys()
     if (!apiKeys) return // MissingKeysToast s'affiche via le guard
-    navigate('/clone/progress', { state: { video, apiKeys } })
+    // Mapper les IDs frontend → backend
+    const MODEL_MAP = { seedance_1_5_pro: 'seedance_1.5', seedance_2_0: 'seedance_2.0', seedance_2_0_fast: 'seedance_2.0', kling_3_0: 'kling_3.0', grok_imagine: 'grok_imagine' }
+    navigate('/clone/progress', { state: {
+      video,
+      apiKeys,
+      mode: mode === 'intelligent' ? 'smart' : 'faithful',
+      model: MODEL_MAP[model] || 'seedance_1.5',
+      supabase_url: localStorage.getItem('supabase_url') || '',
+      supabase_key: localStorage.getItem('supabase_anon_key') || '',
+    } })
   }
 
   return (
