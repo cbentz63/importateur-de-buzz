@@ -275,7 +275,27 @@ CREATE TRIGGER tr_help_content_updated BEFORE UPDATE ON help_content
   FOR EACH ROW EXECUTE FUNCTION update_updated_at();
 CREATE TRIGGER tr_selected_videos_updated BEFORE UPDATE ON selected_videos
   FOR EACH ROW EXECUTE FUNCTION update_updated_at();
--- FIN DU SCRIPT — 8 tables, 12 index, 27 help_content, 1 app_settings
+
+-- Table analyses Gemini (cache des rapports)
+CREATE TABLE IF NOT EXISTS video_analyses (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  tiktok_url text NOT NULL,
+  tiktok_video_id text,
+  account_name text,
+  video_metadata jsonb,
+  analysis jsonb,
+  cloning jsonb,
+  summary text,
+  priority_score integer,
+  created_at timestamptz DEFAULT now(),
+  updated_at timestamptz DEFAULT now(),
+  CONSTRAINT video_analyses_tiktok_url_unique UNIQUE (tiktok_url)
+);
+CREATE INDEX IF NOT EXISTS idx_video_analyses_url ON video_analyses(tiktok_url);
+CREATE INDEX IF NOT EXISTS idx_video_analyses_created ON video_analyses(created_at DESC);
+CREATE TRIGGER tr_video_analyses_updated BEFORE UPDATE ON video_analyses
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+-- FIN DU SCRIPT — 9 tables, 13 index
 `;
 
 // Script de migration pour bases existantes (ajoute les nouvelles colonnes + URLs affiliation)
