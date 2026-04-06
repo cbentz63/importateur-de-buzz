@@ -439,7 +439,7 @@ export default function Analysis() {
             }} className="flex items-center gap-2 px-4 py-2.5 rounded-lg text-sm font-rp font-medium text-rp-text2 hover:bg-rp-bg3 transition-colors border border-rp-border">
               <Download size={16} /> Télécharger MD
             </button>
-            <button onClick={() => navigate('/clone')} className="flex items-center gap-2 bg-rp-accent hover:bg-rp-accent/90 text-white font-rp font-medium text-sm px-4 py-2.5 rounded-lg transition-colors">
+            <button onClick={() => navigate('/clone', { state: { video } })} className="flex items-center gap-2 bg-rp-accent hover:bg-rp-accent/90 text-white font-rp font-medium text-sm px-4 py-2.5 rounded-lg transition-colors">
               <Rocket size={16} /> Recréer le Buzz
             </button>
           </div>
