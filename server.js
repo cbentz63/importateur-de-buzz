@@ -447,22 +447,43 @@ app.post('/api/recreate', async (req, res) => {
     console.log('[Recreate] Étape 1 : validation clés')
 
     const keyTests = {}
+
+    // KIE.ai (timeout 10s)
+    console.log('[Recreate] Validation KIE.ai...')
     try {
-      const kieRes = await fetch('https://api.kie.ai/api/v1/chat/credit', { headers: { Authorization: `Bearer ${api_keys.kie}` } })
+      const ctrl = new AbortController()
+      const t = setTimeout(() => ctrl.abort(), 10000)
+      const kieRes = await fetch('https://api.kie.ai/api/v1/chat/credit', { headers: { Authorization: `Bearer ${api_keys.kie}` }, signal: ctrl.signal })
+      clearTimeout(t)
       const kieData = await kieRes.json().catch(() => ({}))
       keyTests.kie = kieData.code == 200
-    } catch { keyTests.kie = false }
+      console.log('[Recreate] KIE.ai:', { status: kieRes.status, code: kieData.code, ok: keyTests.kie })
+    } catch (err) { console.error('[Recreate] KIE.ai ERREUR:', err.name, err.message); keyTests.kie = false }
 
+    // Cloudinary (timeout 10s)
+    console.log('[Recreate] Validation Cloudinary...', { cloud: api_keys.cloudinary?.cloud_name })
     try {
+      const ctrl = new AbortController()
+      const t = setTimeout(() => ctrl.abort(), 10000)
       const auth = Buffer.from(`${api_keys.cloudinary.api_key}:${api_keys.cloudinary.api_secret}`).toString('base64')
-      const cldRes = await fetch(`https://api.cloudinary.com/v1_1/${api_keys.cloudinary.cloud_name}/usage`, { headers: { Authorization: `Basic ${auth}` } })
+      const cldRes = await fetch(`https://api.cloudinary.com/v1_1/${api_keys.cloudinary.cloud_name}/usage`, { headers: { Authorization: `Basic ${auth}` }, signal: ctrl.signal })
+      clearTimeout(t)
       keyTests.cloudinary = cldRes.ok
-    } catch { keyTests.cloudinary = false }
+      console.log('[Recreate] Cloudinary:', { status: cldRes.status, ok: keyTests.cloudinary })
+    } catch (err) { console.error('[Recreate] Cloudinary ERREUR:', err.name, err.message); keyTests.cloudinary = false }
 
+    // fal.ai (timeout 10s)
+    console.log('[Recreate] Validation fal.ai...')
     try {
-      const falRes = await fetch('https://rest.fal.ai/tokens/current', { headers: { Authorization: `Key ${api_keys.fal}` } })
+      const ctrl = new AbortController()
+      const t = setTimeout(() => ctrl.abort(), 10000)
+      const falRes = await fetch('https://rest.fal.ai/tokens/current', { headers: { Authorization: `Key ${api_keys.fal}` }, signal: ctrl.signal })
+      clearTimeout(t)
       keyTests.fal = falRes.ok
-    } catch { keyTests.fal = false }
+      console.log('[Recreate] fal.ai:', { status: falRes.status, ok: keyTests.fal })
+    } catch (err) { console.error('[Recreate] fal.ai ERREUR:', err.name, err.message); keyTests.fal = false }
+
+    console.log('[Recreate] Résultats validation:', keyTests)
 
     const failedKeys = Object.entries(keyTests).filter(([, ok]) => !ok).map(([k]) => k)
     if (failedKeys.length > 0) {
