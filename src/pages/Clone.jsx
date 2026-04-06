@@ -3,6 +3,8 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import { Copy, Sparkles, ShoppingBag, Check, Eye, Star } from 'lucide-react'
 import HelpButton from '../components/HelpButton'
 import ScoreCircle from '../components/ScoreCircle'
+import { useApiKeyGuard } from '../hooks/useApiKeyGuard'
+import MissingKeysToast from '../components/MissingKeysToast'
 
 const CLONE_MODES = [
   {
@@ -55,6 +57,7 @@ export default function Clone() {
   const navigate = useNavigate()
   const location = useLocation()
   const video = location.state?.video || {}
+  console.log('[Clone] video from state:', { account: video.account, views: video.views, score: video.score, thumbnail: video.thumbnail?.slice(0, 50), keys: Object.keys(video) })
   const [mode, setMode] = useState('intelligent')
   const [keepAudio, setKeepAudio] = useState(true)
   const [model, setModel] = useState('seedance_1_5_pro')
@@ -63,12 +66,17 @@ export default function Clone() {
   const [brandPhoto, setBrandPhoto] = useState('')
   const [brandDesc, setBrandDesc] = useState('')
 
+  const [missingKeys, setMissingKeys] = useState(null)
+  const { guardAndGetKeys } = useApiKeyGuard({ onMissingKeys: (m) => setMissingKeys(m) })
+
   const selectedModel = AI_MODELS.find(m => m.id === model)
   const clipCount = 9
   const totalCost = (selectedModel?.price || 0) * clipCount
 
   const handleLaunch = () => {
-    navigate('/clone/progress')
+    const apiKeys = guardAndGetKeys()
+    if (!apiKeys) return // MissingKeysToast s'affiche via le guard
+    navigate('/clone/progress', { state: { video, apiKeys } })
   }
 
   return (
@@ -112,13 +120,13 @@ export default function Clone() {
             {video.account || 'Vidéo source'}
           </h3>
           <div className="mt-2 flex items-center gap-4">
-            {video.views && (
+            {video.views != null && (
               <span className="text-xs font-body text-on-surface-variant">
                 <span className="text-[10px] font-semibold uppercase tracking-widest text-on-surface-variant/60">Vues</span>{' '}
                 <span className="font-semibold text-on-surface text-sm">{formatNum(video.views)}</span>
               </span>
             )}
-            {video.score && (
+            {video.score != null && (
               <span className="text-xs font-body text-on-surface-variant">
                 <span className="text-[10px] font-semibold uppercase tracking-widest text-on-surface-variant/60">Score</span>{' '}
                 <span className="font-semibold text-on-surface text-sm">{video.score}</span>
@@ -331,6 +339,9 @@ export default function Clone() {
       <p className="mt-3 text-center text-xs text-on-surface-variant/50 font-body">
         Temps de traitement estimé : 4 minutes
       </p>
+
+      {/* Toast clés manquantes */}
+      {missingKeys && <MissingKeysToast missing={missingKeys} onClose={() => setMissingKeys(null)} />}
     </div>
   )
 }
