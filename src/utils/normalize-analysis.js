@@ -96,6 +96,9 @@ export function normalizeAnalysis(raw) {
     }
   }
 
+  // Debug visual_composition
+  console.log('[Normalize] visual_composition:', out.visual_composition ? 'présent' : 'ABSENT', '| scene_descriptions:', out.visual_composition?.scene_descriptions?.length || 0)
+
   // ─── Engagement : engagement_and_retention / engagement_triggers → engagement_retention ───
   if (!out.engagement_retention) {
     out.engagement_retention = out.engagement_and_retention || out.engagement_triggers || out.retention_and_engagement || null

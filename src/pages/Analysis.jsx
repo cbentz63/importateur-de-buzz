@@ -440,7 +440,7 @@ export default function Analysis() {
               {/* 5. Composition Visuelle + Scènes */}
               {(() => {
                 const vc = a.visual_composition
-                console.log('[DEBUG] visual_composition:', vc)
+                console.log('[DEBUG] visual_composition:', vc, '| scene_descriptions:', vc?.scene_descriptions?.length, '| dominant_colors:', vc?.dominant_colors, '| kelvin:', vc?.lighting_kelvin_estimate)
                 if (!vc) return null
                 return (
                   <div>
