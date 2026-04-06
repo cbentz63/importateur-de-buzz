@@ -143,6 +143,18 @@ export default function CloneProgress() {
           <Volume2 size={14} strokeWidth={1.5} className="text-primary" />
           Audio original conservé
         </span>
+        {(() => {
+          const dur = video?.duration || video?.raw?.videoMeta?.duration || video?.raw?.video?.duration || 0
+          if (!dur) return null
+          const m = Math.floor(dur / 60)
+          const s = Math.floor(dur % 60)
+          return (
+            <span className="flex items-center gap-1.5 bg-surface-container-lowest shadow-ambient px-4 py-2 rounded-full text-xs font-body font-medium text-on-surface">
+              <Clock size={14} strokeWidth={1.5} className="text-primary" />
+              {m}:{String(s).padStart(2, '0')}
+            </span>
+          )
+        })()}
       </div>
 
       {/* Stepper SSE */}

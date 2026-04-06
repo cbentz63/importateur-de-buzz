@@ -141,6 +141,18 @@ export default function Clone() {
                 <span className="font-semibold text-on-surface text-sm">{video.score}</span>
               </span>
             )}
+            {(() => {
+              const dur = video.duration || video.raw?.videoMeta?.duration || video.raw?.video?.duration || 0
+              if (!dur) return null
+              const m = Math.floor(dur / 60)
+              const s = Math.floor(dur % 60)
+              return (
+                <span className="text-xs font-body text-on-surface-variant">
+                  <span className="text-[10px] font-semibold uppercase tracking-widest text-on-surface-variant/60">Durée</span>{' '}
+                  <span className="font-semibold text-on-surface text-sm">{m}:{String(s).padStart(2, '0')}</span>
+                </span>
+              )
+            })()}
           </div>
         </div>
       </div>

@@ -85,23 +85,31 @@ function TabHashtags() {
     // Vérifier le cache
     const cached = getScanCache('hashtag', cleanName, country)
     if (cached) {
-      navigate('/videos', { state: { videos: cached.results, source: hashtagName, country, cached: true, cacheAge: cached.ageLabel, cacheFresh: cached.isFresh } })
-      return
+      console.log('[Explorer] Cache trouvé pour', cleanName, '| résultats:', cached.results?.length, '| âge:', cached.ageLabel)
+      if (cached.results?.length > 0) {
+        navigate('/videos', { state: { videos: cached.results, source: hashtagName, country, cached: true, cacheAge: cached.ageLabel, cacheFresh: cached.isFresh } })
+        return
+      }
+      // Cache vide → ignorer et relancer le scrape
+      console.log('[Explorer] Cache vide, on relance le scrape')
     }
 
     setExploringTag(hashtagName)
 
     try {
       // 1. Lancer le TikTok Scraper sur ce hashtag
+      console.log('[Explorer] Lancement scraper pour:', cleanName, '| country:', country)
       const { runId, error: runError } = await runTikTokScraper({
         hashtags: [cleanName],
         resultsPerPage: 10,
         proxyCountryCode: country,
       })
-      if (runError) { setError(runError); setExploringTag(null); return }
+      if (runError) { console.error('[Explorer] Erreur lancement:', runError); setError(runError); setExploringTag(null); return }
+      console.log('[Explorer] Run lancé, runId:', runId)
 
       // 2. Polling asynchrone
       const { status, datasetId, error: waitError } = await waitForRun(runId, { interval: 5000, maxAttempts: 60 })
+      console.log('[Explorer] Polling terminé — status:', status, '| datasetId:', datasetId, '| error:', waitError)
       if (waitError || status !== 'SUCCEEDED') {
         setError(waitError || `Exploration échouée (${status})`)
         setExploringTag(null)
@@ -110,6 +118,8 @@ function TabHashtags() {
 
       // 3. Récupérer
       const { items, error: dataError } = await getDataset(datasetId)
+      console.log('[Explorer] Dataset récupéré —', items?.length || 0, 'items | error:', dataError)
+      if (items?.length > 0) console.log('[Explorer] Premier item:', JSON.stringify(items[0], null, 2).slice(0, 500))
       if (dataError || !items || items.length === 0) {
         setError(dataError || 'Aucune vidéo trouvée.')
         setExploringTag(null)
