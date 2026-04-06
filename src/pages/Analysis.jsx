@@ -193,7 +193,10 @@ export default function Analysis() {
     }
     if (result.cloning) {
       const normalizedCloning = normalizeCloning(result.cloning)
+      console.log('[Analysis] Cloning normalisé:', { clips: normalizedCloning?.clips?.length, cloning_prompts: normalizedCloning?.cloning_prompts?.length, keys: Object.keys(normalizedCloning || {}) })
       setCloning(normalizedCloning)
+    } else {
+      console.log('[Analysis] Cloning absent du résultat. cloningError:', result.cloningError)
     }
     if (result.modelVariants) setModelVariants(result.modelVariants)
     if (result.summary) setSummary(result.summary)
@@ -316,11 +319,12 @@ export default function Analysis() {
             ))}
           </div>
 
-          {/* ─── Onglet 1 : Autopsie du Buzz ─── */}
+          {/* ─── Onglet 1 : Autopsie du Buzz (marketing : pourquoi ça marche) ─── */}
           {activeTab === 'autopsy' && (
             <div className="space-y-4">
+              {/* Summary Markdown */}
               {summary ? (
-                <div className="bg-rp-bg2 rounded-2xl p-8 border border-rp-border">
+                <div className="bg-rp-bg2 rounded-2xl p-8 border border-rp-border shadow-rp">
                   <div className="flex items-center justify-between mb-6">
                     <h2 className="font-rp font-bold text-xl text-rp-text tracking-tight">Autopsie du Buzz</h2>
                     <span className="flex items-center gap-1.5 bg-rp-accent/20 text-rp-accent text-[10px] font-rp font-semibold px-3 py-1.5 rounded-full uppercase tracking-wider"><Sparkles size={12} /> Résumé IA</span>
@@ -332,59 +336,100 @@ export default function Analysis() {
                   <p className="text-rp-muted font-rp text-sm">Résumé non disponible.</p>
                 </div>
               )}
+
+              {/* Sections marketing routées ici (target audience, strategy, virality, engagement) */}
+              {[
+                { key: 'engagement_retention', data: a.engagement_retention },
+                { key: 'target_audience', data: a.target_audience },
+                { key: 'marketing_strategy', data: a.marketing_strategy },
+                { key: 'virality_potential', data: a.virality_potential },
+                { key: 'platform_suitability', data: a.platform_suitability },
+                { key: 'clone_strategy', data: a.clone_strategy },
+                { key: 'creator_intent', data: a.creator_intent_fr || a.creator_intent_en || a.creator_intent },
+              ].filter(s => s.data).map(({ key, data }) => (
+                <Section key={key} title={getLabel(key)} icon={getIcon(key)} confidence={typeof data === 'object' ? data.confidence : undefined} defaultOpen={false}>
+                  {typeof data === 'string' ? (
+                    <p className="font-rp text-sm text-rp-text2 leading-relaxed">{data}</p>
+                  ) : typeof data === 'object' ? (
+                    <RenderObject data={data} />
+                  ) : (
+                    <p className="font-rp text-sm text-rp-text">{String(data)}</p>
+                  )}
+                </Section>
+              ))}
+
               <p className="text-xs text-rp-muted font-rp flex items-center gap-1.5 px-2"><Sparkles size={12} /> Analysé avec Gemini 2.5 Flash</p>
             </div>
           )}
 
-          {/* ─── Onglet 2 : Rapport technique ─── */}
+          {/* ─── Onglet 2 : Rapport technique (comment c'est fait) ─── */}
           {activeTab === 'technical' && (
             <div className="space-y-6">
-              {/* 1. Hero : Score de viralité */}
+              {/* 1. Score de viralité */}
               <ViralityScore score={video.score || 0} metadata={video} />
 
               {/* 2. Arc de tension */}
               {(() => {
-                const emotionalArc = a.narrative_structure?.emotional_arc_fr || a.engagement_retention?.emotional_arc_fr || a.narrative_structure?.narrative_arc_fr || ''
+                const emotionalArc = a.narrative_structure?.emotional_arc_fr || a.narrative_structure?.emotional_arc_en || a.engagement_retention?.emotional_arc_fr || a.narrative_structure?.narrative_arc_fr || ''
                 const shotBk = a.editing_rhythm?.shot_breakdown || []
                 const dur = a.duration_sec || metaData.video_length_sec || 15
-                console.log('[TensionArc] emotionalArc:', emotionalArc?.slice(0, 80), '| shots:', shotBk.length, '| duration:', dur)
                 return emotionalArc ? <TensionArc emotionalArc={emotionalArc} shotBreakdown={shotBk} totalDuration={dur} /> : null
               })()}
 
-              {/* 3. Design Audio */}
-              {(a.audio_design || a.audio_direction || a.audio_analysis) && (
-                <AudioCard audioDesign={a.audio_design || a.audio_direction || a.audio_analysis} />
+              {/* 3. Hook */}
+              {a.hook_analysis && (
+                <Section title="⚡ Analyse du Hook" confidence={a.hook_analysis.confidence} defaultOpen>
+                  <RenderObject data={a.hook_analysis} />
+                </Section>
               )}
 
-              {/* 4. Composition Visuelle — couleurs globales + Kelvin + Scènes */}
-              {a.visual_composition && (
-                <div>
-                  <p className="text-[10px] font-rp font-semibold text-rp-muted uppercase tracking-wider mb-3">🎨 Composition Visuelle</p>
-                  {/* Couleurs globales + Kelvin */}
-                  <div className="bg-rp-bg2 rounded-2xl p-6 border border-rp-border mb-4 space-y-4">
-                    {a.visual_composition.aesthetic_fr && <p className="text-sm text-rp-text2 font-rp">{a.visual_composition.aesthetic_fr}</p>}
-                    {a.visual_composition.visual_style_fr && <p className="text-sm text-rp-text2 font-rp">{a.visual_composition.visual_style_fr}</p>}
-                    {a.visual_composition.background_description_fr && <p className="text-sm text-rp-muted font-rp">🏠 {a.visual_composition.background_description_fr}</p>}
-                    {a.visual_composition.dominant_colors && <ColorPalette colors={a.visual_composition.dominant_colors} label="Couleurs dominantes" />}
-                    {a.visual_composition.lighting_kelvin_estimate && (
-                      <div>
-                        <p className="text-[10px] font-rp font-semibold text-rp-muted uppercase tracking-wider mb-1">🌡️ Température lumière</p>
-                        <KelvinGauge kelvin={a.visual_composition.lighting_kelvin_estimate} />
+              {/* 4. Audio (SANS prompts Suno/Udio) */}
+              {(() => {
+                const audio = a.audio_design || a.audio_direction || a.audio_analysis
+                if (!audio) return null
+                return (
+                  <Section title="🎵 Design Audio" confidence={audio.confidence} defaultOpen>
+                    <div className="space-y-3">
+                      <div className="flex items-center gap-3 flex-wrap">
+                        {audio.audio_type && <span className="bg-rp-accent/10 text-rp-accent text-xs font-rp font-medium rounded-full px-2.5 py-0.5">{audio.audio_type}</span>}
+                        {(audio.music_genre_fr || audio.genre_en) && <span className="text-sm text-rp-text2 font-rp">{audio.music_genre_fr || audio.genre_en}</span>}
                       </div>
-                    )}
-                  </div>
-                  {/* Scènes individuelles */}
-                  {(a.visual_composition.scene_descriptions || []).length > 0 && (
-                    <div className="space-y-4">
-                      {a.visual_composition.scene_descriptions.map((scene, i) => (
-                        <SceneCard key={i} scene={scene} index={i} />
-                      ))}
+                      {audio.bpm_estimate > 0 && <p className="font-rp-mono text-lg font-bold text-rp-text">♫ {audio.bpm_estimate} BPM</p>}
+                      {(audio.music_mood_fr || audio.mood_en) && <p className="text-sm text-rp-text2 font-rp">{audio.music_mood_fr || audio.mood_en}</p>}
+                      {audio.is_copyrighted_likely ? (
+                        <span className="bg-rp-warning/20 text-rp-warning rounded-full px-2.5 py-0.5 text-xs font-rp font-medium">⚠️ Musique commerciale probable</span>
+                      ) : audio.is_original_sound ? (
+                        <span className="bg-rp-success/20 text-rp-success rounded-full px-2.5 py-0.5 text-xs font-rp font-medium">🎵 Son original</span>
+                      ) : null}
                     </div>
-                  )}
-                </div>
-              )}
+                  </Section>
+                )
+              })()}
 
-              {/* 5. Personnages */}
+              {/* 5. Composition Visuelle + Scènes */}
+              {(() => {
+                const vc = a.visual_composition
+                console.log('[DEBUG] visual_composition:', vc)
+                if (!vc) return null
+                return (
+                  <div>
+                    <Section title="🎨 Composition Visuelle" confidence={vc.confidence} defaultOpen>
+                      <div className="space-y-4">
+                        {vc.aesthetic_fr && <p className="text-sm text-rp-text2 font-rp">{vc.aesthetic_fr}</p>}
+                        {vc.visual_style_fr && <p className="text-sm text-rp-text2 font-rp">{vc.visual_style_fr}</p>}
+                        {vc.background_description_fr && <p className="text-sm text-rp-muted font-rp">🏠 {vc.background_description_fr}</p>}
+                        {vc.dominant_colors && <ColorPalette colors={vc.dominant_colors} label="Couleurs dominantes" />}
+                        {vc.lighting_kelvin_estimate && <KelvinGauge kelvin={vc.lighting_kelvin_estimate} />}
+                      </div>
+                    </Section>
+                    {(vc.scene_descriptions || []).map((scene, i) => (
+                      <div key={i} className="mt-4"><SceneCard scene={scene} index={i} /></div>
+                    ))}
+                  </div>
+                )
+              })()}
+
+              {/* 6. Personnages */}
               {(() => {
                 const chars = a.character_analysis?.characters || a.characters || []
                 const dur = a.duration_sec || metaData.video_length_sec || 15
@@ -398,7 +443,7 @@ export default function Analysis() {
                 ) : null
               })()}
 
-              {/* 6-12. Sections dynamiques restantes (triées par ordre) */}
+              {/* 7+. Sections dynamiques restantes (montage, narration, texte, qualité) */}
               {sections.sort((a, b) => a.order - b.order).map(({ key, label, icon, data, confidence }, i) => (
                 <Section key={key} title={label} icon={icon} confidence={confidence} defaultOpen={i === 0}>
                   {typeof data === 'string' ? (
@@ -419,10 +464,9 @@ export default function Analysis() {
                 </Section>
               ))}
 
-              {/* Sections à vérifier */}
               {humanReview?.length > 0 && (
-                <div className="bg-rp-warning/10 border border-rp-warning/20 rounded-xl p-4 mt-2">
-                  <p className="text-xs font-rp font-semibold text-rp-warning mb-1">Sections à vérifier manuellement :</p>
+                <div className="bg-rp-warning/10 border border-rp-warning/20 rounded-xl p-4">
+                  <p className="text-xs font-rp font-semibold text-rp-warning mb-1">Sections à vérifier :</p>
                   <ul className="text-xs font-rp text-rp-warning/80 space-y-0.5">
                     {humanReview.map((s, i) => <li key={i}>• {s}</li>)}
                   </ul>
@@ -431,9 +475,51 @@ export default function Analysis() {
             </div>
           )}
 
-          {/* ─── Onglet 3 : Prompts de recréation ─── */}
+          {/* ─── Onglet 3 : Prompts de recréation (comment le refaire) ─── */}
           {activeTab === 'cloning' && (
             <div className="space-y-6">
+              {/* Section Audio Prompts (déplacés depuis Rapport Technique) */}
+              {(() => {
+                const audio = a.audio_design || a.audio_direction || a.audio_analysis
+                return (audio?.suno_prompt_en || audio?.udio_prompt_en) ? (
+                  <Section title="🎵 Prompts Audio" defaultOpen>
+                    <div className="space-y-3">
+                      {audio.suno_prompt_en && <CopyBlock label="🎹 Prompt Suno" text={audio.suno_prompt_en} />}
+                      {audio.udio_prompt_en && <CopyBlock label="🎸 Prompt Udio" text={audio.udio_prompt_en} />}
+                    </div>
+                  </Section>
+                ) : null
+              })()}
+
+              {/* Section Character DNA copiable */}
+              {(() => {
+                const chars = a.character_analysis?.characters || a.characters || []
+                return chars.length > 0 ? (
+                  <Section title="👤 Character DNA (pour image gen)" defaultOpen>
+                    <div className="space-y-3">
+                      {chars.map((c, i) => (
+                        <CopyBlock key={i} label={`${c.character_id || `Personnage ${i + 1}`}`} text={c.character_dna_en || c.appearance_en || ''} />
+                      ))}
+                    </div>
+                  </Section>
+                ) : null
+              })()}
+
+              {/* Section Scènes (descriptions pour image gen) */}
+              {(() => {
+                const scenes = a.visual_composition?.scene_descriptions || []
+                return scenes.length > 0 ? (
+                  <Section title="🎬 Descriptions Scènes (pour image gen)" defaultOpen={false}>
+                    <div className="space-y-3">
+                      {scenes.map((s, i) => (
+                        <CopyBlock key={i} label={`Scène ${String(i + 1).padStart(2, '0')}`} text={s.description_fr || s.description_en || s.location_description_en || ''} />
+                      ))}
+                    </div>
+                  </Section>
+                ) : null
+              })()}
+
+              {/* Section Prompts Vidéo I2V (le vrai ClonePromptsPanel) */}
               <ClonePromptsPanel cloning={cloning} />
             </div>
           )}

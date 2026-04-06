@@ -208,15 +208,21 @@ export const META_KEYS = [
   'video_metadata', 'tiktok_video_analysis', // données internes
 ]
 
-// ─── Clés déjà rendues par un composant dédié ───
+// ─── Clés rendues par composant dédié OU routées vers un autre onglet ───
 export const RENDERED_KEYS = [
-  'character_analysis', 'characters', 'character_bible',   // → CharacterCards
-  'visual_composition', 'scenes', 'scene_breakdown',       // → SceneCards
-  'dominant_colors', 'lighting_kelvin_estimate',            // → ColorPalette / KelvinGauge
-  'audio_design', 'audio_direction', 'audio_analysis',     // → AudioCard
-  'clone_strategy', 'cloning_strategy',                     // → StrategyCard
-  'narrative_structure',                                     // → TensionArc + section narrative
-  'engagement_retention',                                    // → rendu dédié
+  // Composants dédiés (onglet Rapport Technique)
+  'character_analysis', 'characters', 'character_bible',
+  'visual_composition', 'scenes', 'scene_breakdown',
+  'dominant_colors', 'lighting_kelvin_estimate',
+  'audio_design', 'audio_direction', 'audio_analysis',
+  'narrative_structure',
+  // Routées vers l'onglet Autopsie du Buzz
+  'engagement_retention',
+  'clone_strategy', 'cloning_strategy',
+  'target_audience', 'marketing_strategy', 'virality_potential',
+  'platform_suitability',
+  // Créateur → Autopsie
+  'creator_intent_fr', 'creator_intent_en', 'creator_intent',
 ]
 
 /**
