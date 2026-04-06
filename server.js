@@ -154,6 +154,69 @@ async function callGeminiVideo(geminiApiKey, fileUri, systemPrompt, userMessage,
   return parseGeminiJson(text)
 }
 
+// ─── Helper : construire le payload KIE.ai selon le modèle ───
+function buildKiePayload(model, prompt, negativePrompt, frameUrl, durationSec) {
+  const aspectRatio = '9:16'
+  const dur = Math.round(durationSec || 5)
+
+  switch (model) {
+    case 'seedance_1.5':
+      return {
+        model: 'bytedance/seedance-1.5-pro',
+        input: {
+          prompt,
+          input_urls: frameUrl ? [frameUrl] : [],
+          aspect_ratio: aspectRatio,
+          resolution: '720p',
+          duration: Math.min(Math.max(dur, 4), 12),
+          fixed_lens: false,
+          generate_audio: false,
+        },
+      }
+    case 'seedance_2.0':
+      return {
+        model: 'bytedance/seedance-2',
+        input: {
+          prompt,
+          first_frame_url: frameUrl || undefined,
+          aspect_ratio: aspectRatio,
+          resolution: '720p',
+          duration: Math.min(Math.max(dur, 4), 15),
+          generate_audio: false,
+          web_search: false,
+        },
+      }
+    case 'kling_3.0':
+      return {
+        model: 'kling-3.0/video',
+        input: {
+          prompt,
+          image_urls: frameUrl ? [frameUrl] : [],
+          sound: false,
+          duration: String(Math.min(Math.max(dur, 3), 15)),
+          aspect_ratio: aspectRatio,
+          mode: 'pro',
+          multi_shots: false,
+          multi_prompt: [],
+        },
+      }
+    case 'grok_imagine':
+      return {
+        model: 'grok-imagine/image-to-video',
+        input: {
+          prompt,
+          image_urls: frameUrl ? [frameUrl] : [],
+          mode: 'normal',
+          duration: String(Math.min(Math.max(dur, 6), 30)),
+          resolution: '720p',
+          aspect_ratio: aspectRatio,
+        },
+      }
+    default:
+      throw new Error(`Modèle KIE.ai inconnu: ${model}`)
+  }
+}
+
 // ─── Route POST /api/analyze ───
 app.post('/api/analyze', async (req, res) => {
   const { videoDownloadUrl, geminiApiKey, videoInfo } = req.body
@@ -300,11 +363,12 @@ app.post('/api/validate-keys', async (req, res) => {
 
   const results = {}
 
-  // KIE.ai
+  // KIE.ai — vérification crédits
   if (api_keys.kie?.trim()) {
     try {
-      const r = await fetch('https://api.kie.ai/v1/user/info', { headers: { Authorization: `Bearer ${api_keys.kie}` } })
-      results.kie = r.ok ? 'ok' : 'error'
+      const r = await fetch('https://api.kie.ai/api/v1/chat/credit', { headers: { Authorization: `Bearer ${api_keys.kie}` } })
+      const d = await r.json().catch(() => ({}))
+      results.kie = (r.ok && d.code === 200) ? 'ok' : 'error'
     } catch { results.kie = 'error' }
   } else { results.kie = 'error' }
 
@@ -383,8 +447,9 @@ app.post('/api/recreate', async (req, res) => {
 
     const keyTests = {}
     try {
-      const kieRes = await fetch('https://api.kie.ai/v1/user/info', { headers: { Authorization: `Bearer ${api_keys.kie}` } })
-      keyTests.kie = kieRes.ok
+      const kieRes = await fetch('https://api.kie.ai/api/v1/chat/credit', { headers: { Authorization: `Bearer ${api_keys.kie}` } })
+      const kieData = await kieRes.json().catch(() => ({}))
+      keyTests.kie = kieRes.ok && kieData.code === 200
     } catch { keyTests.kie = false }
 
     try {
@@ -501,49 +566,60 @@ app.post('/api/recreate', async (req, res) => {
       console.log(`[Recreate] Étape 5 : clip ${i + 1}/${selectedClips.length}`)
 
       try {
-        // Construire le prompt adapté au modèle
+        // Construire le payload KIE.ai selon le modèle
         const prompt = clip.i2v_prompt_canonical_en || clip.main_prompt || ''
         const negativePrompt = clip.negative_prompt_en || clip.negative_prompt || ''
+        const durationSec = clip.duration_sec || (clip.end_time_sec || clip.end_sec || 5) - (clip.start_time_sec || clip.start_sec || 0)
+        const kiePayload = buildKiePayload(model, prompt, frameUrl, durationSec)
 
         // Soumettre le job KIE.ai
-        const submitRes = await fetch('https://api.kie.ai/v1/generate', {
+        console.log(`[Recreate] KIE.ai createTask model=${kiePayload.model}`)
+        const submitRes = await fetch('https://api.kie.ai/api/v1/jobs/createTask', {
           method: 'POST',
           headers: { 'Authorization': `Bearer ${api_keys.kie}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            model,
-            prompt,
-            negative_prompt: negativePrompt,
-            reference_image: frameUrl,
-            duration: clip.duration_sec || (clip.end_time_sec || clip.end_sec || 5) - (clip.start_time_sec || clip.start_sec || 0),
-          }),
+          body: JSON.stringify(kiePayload),
         })
 
-        if (!submitRes.ok) {
-          const errData = await submitRes.json().catch(() => ({}))
-          throw new Error(errData?.error || `KIE.ai HTTP ${submitRes.status}`)
+        const submitData = await submitRes.json()
+        if (submitData.code !== 200) {
+          throw new Error(`KIE.ai createTask: ${submitData.msg || 'erreur'}`)
         }
+        const taskId = submitData.data.taskId
+        console.log(`[Recreate] KIE.ai taskId: ${taskId}`)
 
-        const { task_id } = await submitRes.json()
-        console.log(`[Recreate] KIE.ai task_id: ${task_id}`)
-
-        // Polling
+        // Polling recordInfo
         let clipUrl = null
         for (let poll = 0; poll < 120; poll++) { // max 10 min par clip
           await new Promise(r => setTimeout(r, 5000))
-          const statusRes = await fetch(`https://api.kie.ai/v1/tasks/${task_id}`, {
-            headers: { 'Authorization': `Bearer ${api_keys.kie}` },
-          })
+          const statusRes = await fetch(
+            `https://api.kie.ai/api/v1/jobs/recordInfo?taskId=${taskId}`,
+            { headers: { 'Authorization': `Bearer ${api_keys.kie}` } }
+          )
           const statusData = await statusRes.json()
+          const state = statusData.data?.state
 
-          if (statusData.status === 'completed' || statusData.status === 'succeeded') {
-            clipUrl = statusData.output_url || statusData.result?.url || statusData.video_url
+          if (state === 'success') {
+            // resultJson est un string JSON à parser
+            const resultObj = JSON.parse(statusData.data.resultJson || '{}')
+            const tempUrl = resultObj.resultUrls?.[0]
+            if (tempUrl) {
+              // Obtenir un lien de download permanent (20 min)
+              const dlRes = await fetch('https://api.kie.ai/api/v1/common/download-url', {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${api_keys.kie}`, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ url: tempUrl }),
+              })
+              const dlData = await dlRes.json()
+              clipUrl = dlData.data || tempUrl // fallback sur l'URL temp si download-url échoue
+            }
             break
           }
-          if (statusData.status === 'failed' || statusData.status === 'error') {
-            throw new Error(`KIE.ai clip ${i + 1} échoué : ${statusData.error || 'erreur inconnue'}`)
+          if (state === 'fail') {
+            throw new Error(`KIE.ai clip ${i + 1} échoué : ${statusData.data?.failMsg || 'erreur inconnue'}`)
           }
+          // States : waiting, queuing, generating → continuer à poll
           // Heartbeat SSE
-          if (poll % 6 === 0) sendStep(5, `Génération clip ${i + 1}/${selectedClips.length}... (${poll * 5}s)`, 'running')
+          if (poll % 6 === 0) sendStep(5, `Génération clip ${i + 1}/${selectedClips.length}... (${poll * 5}s) [${state}]`, 'running')
         }
 
         if (clipUrl) {
