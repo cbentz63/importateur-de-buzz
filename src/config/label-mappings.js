@@ -155,6 +155,44 @@ const FIELDS = {
   share_drivers_fr:        { label: 'Déclencheurs partages' },
   save_drivers_fr:         { label: 'Déclencheurs saves' },
 
+  // Hook
+  hook_start_sec:          { label: 'Début du hook (sec)' },
+  hook_end_sec:            { label: 'Fin du hook (sec)' },
+  hook_description_fr:     { label: 'Description du hook' },
+  scroll_stop_elements_fr: { label: 'Éléments scroll-stop' },
+
+  // Engagement/Rétention
+  estimated_completion_rate: { label: 'Taux de complétion estimé' },
+  rewatch_potential_fr:    { label: 'Potentiel de re-visionnage' },
+  retention_drivers_fr:    { label: 'Moteurs de rétention' },
+  engagement_triggers_fr:  { label: 'Déclencheurs d\'engagement' },
+
+  // Montage
+  editing_pace_fr:         { label: 'Rythme de montage' },
+  shot_id:                 { label: 'Plan n°' },
+  framing_fr:              { label: 'Cadrage' },
+  movement_fr:             { label: 'Mouvement caméra' },
+  camera_movement_fr:      { label: 'Mouvement caméra' },
+  camera_position_fr:      { label: 'Position caméra' },
+
+  // Narration
+  creator_intent_fr:       { label: 'Intention du créateur' },
+  storytelling_elements_fr:{ label: 'Éléments de storytelling' },
+
+  // Visuels
+  aesthetic_fr:            { label: 'Esthétique' },
+  number_of_scenes:        { label: 'Nombre de scènes' },
+  scene_id:                { label: 'Scène n°' },
+  appearance_id:           { label: 'Apparence n°' },
+  scene_id_ref:            { label: 'Scène associée' },
+
+  // Audio
+  voice_over_present:      { label: 'Voix off présente' },
+  voice_over_text:         { label: 'Texte voix off' },
+  voice_over_language:     { label: 'Langue voix off' },
+  sound_effects_present:   { label: 'Effets sonores' },
+  text_animation_fr:       { label: 'Animation du texte' },
+
   // Qualité
   overall_analysis_confidence: { label: 'Confiance globale' },
   video_quality_assessment:    { label: 'Qualité vidéo source' },
