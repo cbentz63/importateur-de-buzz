@@ -13,6 +13,7 @@ import AudioCard from '../components/report/AudioCard'
 import StrategyCard from '../components/report/StrategyCard'
 import ColorPalette from '../components/report/ColorPalette'
 import KelvinGauge from '../components/report/KelvinGauge'
+import { normalizeAnalysis, normalizeCloning } from '../utils/normalize-analysis'
 
 function formatNumber(n) {
   if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M'
@@ -185,8 +186,15 @@ export default function Analysis() {
     const videoInfoPayload = { account: video.account, views: video.views, likes: video.likes, shares: video.shares, saves: video.saves, score: video.score, coverUrl: video.thumbnail, webVideoUrl: tiktokUrl }
     const result = await runAnalysisPipeline(tiktokUrl, videoInfoPayload, { onStep: (s) => setStep(s), forceRefresh })
     if (result.error) setError(result.error)
-    if (result.analysis) setAnalysis(result.analysis)
-    if (result.cloning) setCloning(result.cloning)
+    if (result.analysis) {
+      const normalized = normalizeAnalysis(result.analysis)
+      console.log('[Analysis] Données normalisées, clés:', Object.keys(normalized))
+      setAnalysis(normalized)
+    }
+    if (result.cloning) {
+      const normalizedCloning = normalizeCloning(result.cloning)
+      setCloning(normalizedCloning)
+    }
     if (result.modelVariants) setModelVariants(result.modelVariants)
     if (result.summary) setSummary(result.summary)
     if (result.cached) { setIsCached(true); setCachedAt(result.cachedAt) }

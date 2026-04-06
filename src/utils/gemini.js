@@ -49,7 +49,7 @@ async function saveAnalysisToSupabase(tiktokUrl, videoInfo, analysis, cloning, s
     const videoIdMatch = tiktokUrl.match(/video\/(\d+)/)
     const tiktokVideoId = videoIdMatch ? videoIdMatch[1] : null
 
-    await supabase.from('video_analyses').insert({
+    await supabase.from('video_analyses').upsert({
       tiktok_url: tiktokUrl,
       tiktok_video_id: tiktokVideoId,
       account_name: videoInfo?.account || null,
@@ -58,8 +58,9 @@ async function saveAnalysisToSupabase(tiktokUrl, videoInfo, analysis, cloning, s
       cloning: cloning || null,
       summary: summary || null,
       priority_score: videoInfo?.score || null,
-    })
-    console.log('[Analyse] Sauvegardé dans Supabase')
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'tiktok_url' })
+    console.log('[Analyse] Sauvegardé/mis à jour dans Supabase')
   } catch (err) {
     console.warn('[Analyse] Sauvegarde Supabase échouée (non bloquant):', err.message)
   }
