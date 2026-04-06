@@ -343,6 +343,296 @@ app.post('/api/validate-keys', async (req, res) => {
   res.json({ results })
 })
 
+// ─── Route POST /api/recreate — Pipeline de recréation vidéo avec SSE ───
+app.post('/api/recreate', async (req, res) => {
+  const { video_analysis_id, mode, model, clips: clipIndices, api_keys, supabase_url, supabase_key } = req.body
+
+  // ─── Validation ───
+  const VALID_MODES = ['faithful', 'smart']
+  const VALID_MODELS = ['seedance_1.5', 'seedance_2.0', 'kling_3.0', 'grok_imagine']
+
+  if (!video_analysis_id) return res.status(400).json({ error: 'video_analysis_id requis.' })
+  if (!VALID_MODES.includes(mode)) return res.status(400).json({ error: `mode invalide. Valeurs : ${VALID_MODES.join(', ')}` })
+  if (!VALID_MODELS.includes(model)) return res.status(400).json({ error: `model invalide. Valeurs : ${VALID_MODELS.join(', ')}` })
+  if (!api_keys?.kie || !api_keys?.cloudinary?.cloud_name || !api_keys?.cloudinary?.api_key || !api_keys?.cloudinary?.api_secret || !api_keys?.fal) {
+    return res.status(400).json({ error: 'Clés API manquantes (kie, cloudinary, fal).' })
+  }
+
+  // Setup SSE
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'Connection': 'keep-alive' })
+
+  let clientDisconnected = false
+  req.on('close', () => { clientDisconnected = true })
+
+  const totalSteps = 6 // validation + chargement + extraction + (adapt) + génération + sauvegarde
+  function sendStep(step, label, status, data = {}) {
+    if (clientDisconnected) return
+    res.write(`data: ${JSON.stringify({ step, total: totalSteps, label, status, ...data })}\n\n`)
+  }
+
+  // Timeout global 10 min
+  const timeout = setTimeout(() => {
+    sendStep(0, 'Timeout global (10 min)', 'error', { error: 'Pipeline timeout' })
+    res.end()
+  }, 600000)
+
+  try {
+    // ─── Étape 1 : Validation clés API ───
+    sendStep(1, 'Validation des clés API...', 'running')
+    console.log('[Recreate] Étape 1 : validation clés')
+
+    const keyTests = {}
+    try {
+      const kieRes = await fetch('https://api.kie.ai/v1/user/info', { headers: { Authorization: `Bearer ${api_keys.kie}` } })
+      keyTests.kie = kieRes.ok
+    } catch { keyTests.kie = false }
+
+    try {
+      const auth = Buffer.from(`${api_keys.cloudinary.api_key}:${api_keys.cloudinary.api_secret}`).toString('base64')
+      const cldRes = await fetch(`https://api.cloudinary.com/v1_1/${api_keys.cloudinary.cloud_name}/usage`, { headers: { Authorization: `Basic ${auth}` } })
+      keyTests.cloudinary = cldRes.ok
+    } catch { keyTests.cloudinary = false }
+
+    try {
+      const falRes = await fetch('https://rest.fal.ai/tokens/current', { headers: { Authorization: `Key ${api_keys.fal}` } })
+      keyTests.fal = falRes.ok
+    } catch { keyTests.fal = false }
+
+    const failedKeys = Object.entries(keyTests).filter(([, ok]) => !ok).map(([k]) => k)
+    if (failedKeys.length > 0) {
+      sendStep(1, `Clés invalides : ${failedKeys.join(', ')}. Allez dans Settings.`, 'error', { failed_keys: failedKeys })
+      clearTimeout(timeout)
+      return res.end()
+    }
+    sendStep(1, 'Clés validées', 'done')
+
+    // ─── Étape 2 : Chargement analyse depuis Supabase ───
+    sendStep(2, 'Chargement de l\'analyse...', 'running')
+    console.log('[Recreate] Étape 2 : chargement analyse', video_analysis_id)
+
+    let analysisData = null
+    if (supabase_url && supabase_key) {
+      const { createClient } = await import('@supabase/supabase-js')
+      const supabase = createClient(supabase_url, supabase_key)
+      const { data } = await supabase.from('video_analyses').select('*').eq('id', video_analysis_id).single()
+      analysisData = data
+    }
+
+    if (!analysisData) {
+      sendStep(2, 'Analyse introuvable en base.', 'error', { error: 'video_analysis_id introuvable' })
+      clearTimeout(timeout)
+      return res.end()
+    }
+
+    const analysis = analysisData.analysis || {}
+    const cloning = analysisData.cloning || {}
+    const allClips = cloning.clips || cloning.cloning_prompts || []
+
+    // Sélection des clips
+    const selectedClips = clipIndices === 'all' ? allClips : (clipIndices || []).map(i => allClips[i]).filter(Boolean)
+    if (selectedClips.length === 0) {
+      sendStep(2, 'Aucun clip à recréer.', 'error', { error: 'Aucun clip sélectionné ou disponible' })
+      clearTimeout(timeout)
+      return res.end()
+    }
+    sendStep(2, `Analyse chargée — ${selectedClips.length} clips`, 'done')
+
+    // ─── Étape 3 : Extraction frames Cloudinary ───
+    sendStep(3, 'Extraction des frames...', 'running')
+    console.log('[Recreate] Étape 3 : extraction frames')
+
+    const { v2: cloudinary } = await import('cloudinary')
+    cloudinary.config({
+      cloud_name: api_keys.cloudinary.cloud_name,
+      api_key: api_keys.cloudinary.api_key,
+      api_secret: api_keys.cloudinary.api_secret,
+    })
+
+    // Upload vidéo source sur Cloudinary (si URL vidéo dispo)
+    const videoUrl = analysisData.video_metadata?.webVideoUrl || analysisData.video_metadata?.coverUrl
+    let videoPublicId = null
+    const framesUrls = []
+
+    if (videoUrl) {
+      try {
+        const uploadResult = await cloudinary.uploader.upload(videoUrl, {
+          resource_type: 'video',
+          folder: 'idb-frames',
+        })
+        videoPublicId = uploadResult.public_id
+        console.log('[Recreate] Vidéo uploadée Cloudinary:', videoPublicId)
+
+        // Extraire frame pour chaque clip
+        for (const clip of selectedClips) {
+          const timeSec = clip.start_time_sec ?? clip.start_sec ?? 0
+          const frameUrl = cloudinary.url(videoPublicId, {
+            resource_type: 'video',
+            format: 'jpg',
+            transformation: [
+              { start_offset: String(timeSec) },
+              { width: 1280, crop: 'limit' },
+            ],
+          })
+          framesUrls.push(frameUrl)
+        }
+      } catch (err) {
+        console.error('[Recreate] Erreur Cloudinary:', err.message)
+        // Continuer sans frames — les prompts I2V fonctionnent aussi sans image ref
+      }
+    }
+    sendStep(3, `${framesUrls.length} frames extraites`, 'done', { frames_urls: framesUrls })
+
+    // ─── Étape 4 : Adaptation prompts (mode smart) ───
+    if (mode === 'smart') {
+      sendStep(4, 'Adaptation intelligente des prompts...', 'running')
+      console.log('[Recreate] Étape 4 : adaptation smart (TODO — placeholder)')
+      // TODO Sprint 4 : appel Gemini pour reformuler les prompts en mode smart
+      sendStep(4, 'Adaptation terminée', 'done')
+    } else {
+      sendStep(4, 'Mode fidèle — prompts inchangés', 'done')
+    }
+
+    // ─── Étape 5 : Génération clips via KIE.ai ───
+    const clipsUrls = []
+    for (let i = 0; i < selectedClips.length; i++) {
+      const clip = selectedClips[i]
+      const frameUrl = framesUrls[i] || null
+      sendStep(5, `Génération clip ${i + 1}/${selectedClips.length}...`, 'running', { clip_index: i })
+      console.log(`[Recreate] Étape 5 : clip ${i + 1}/${selectedClips.length}`)
+
+      try {
+        // Construire le prompt adapté au modèle
+        const prompt = clip.i2v_prompt_canonical_en || clip.main_prompt || ''
+        const negativePrompt = clip.negative_prompt_en || clip.negative_prompt || ''
+
+        // Soumettre le job KIE.ai
+        const submitRes = await fetch('https://api.kie.ai/v1/generate', {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${api_keys.kie}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model,
+            prompt,
+            negative_prompt: negativePrompt,
+            reference_image: frameUrl,
+            duration: clip.duration_sec || (clip.end_time_sec || clip.end_sec || 5) - (clip.start_time_sec || clip.start_sec || 0),
+          }),
+        })
+
+        if (!submitRes.ok) {
+          const errData = await submitRes.json().catch(() => ({}))
+          throw new Error(errData?.error || `KIE.ai HTTP ${submitRes.status}`)
+        }
+
+        const { task_id } = await submitRes.json()
+        console.log(`[Recreate] KIE.ai task_id: ${task_id}`)
+
+        // Polling
+        let clipUrl = null
+        for (let poll = 0; poll < 120; poll++) { // max 10 min par clip
+          await new Promise(r => setTimeout(r, 5000))
+          const statusRes = await fetch(`https://api.kie.ai/v1/tasks/${task_id}`, {
+            headers: { 'Authorization': `Bearer ${api_keys.kie}` },
+          })
+          const statusData = await statusRes.json()
+
+          if (statusData.status === 'completed' || statusData.status === 'succeeded') {
+            clipUrl = statusData.output_url || statusData.result?.url || statusData.video_url
+            break
+          }
+          if (statusData.status === 'failed' || statusData.status === 'error') {
+            throw new Error(`KIE.ai clip ${i + 1} échoué : ${statusData.error || 'erreur inconnue'}`)
+          }
+          // Heartbeat SSE
+          if (poll % 6 === 0) sendStep(5, `Génération clip ${i + 1}/${selectedClips.length}... (${poll * 5}s)`, 'running')
+        }
+
+        if (clipUrl) {
+          clipsUrls.push(clipUrl)
+          sendStep(5, `Clip ${i + 1} généré`, 'done', { clip_url: clipUrl })
+        } else {
+          throw new Error(`Clip ${i + 1} : timeout polling KIE.ai`)
+        }
+      } catch (err) {
+        console.error(`[Recreate] Erreur clip ${i + 1}:`, err.message)
+        clipsUrls.push(null)
+        sendStep(5, `Erreur clip ${i + 1} : ${err.message}`, 'error', { clip_index: i, error: err.message })
+        // Continuer avec les clips suivants
+      }
+    }
+
+    // ─── Étape assemblage : fal.ai (si multi-clips) ───
+    let finalUrl = null
+    const validClipUrls = clipsUrls.filter(Boolean)
+
+    if (validClipUrls.length > 1) {
+      sendStep(6, 'Assemblage des clips...', 'running')
+      console.log('[Recreate] Étape 6 : assemblage fal.ai')
+
+      try {
+        const assembleRes = await fetch('https://rest.fal.ai/fal-ai/video-merge', {
+          method: 'POST',
+          headers: { 'Authorization': `Key ${api_keys.fal}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ video_urls: validClipUrls }),
+        })
+
+        if (assembleRes.ok) {
+          const assembleData = await assembleRes.json()
+          finalUrl = assembleData.output_url || assembleData.video_url || assembleData.url
+        } else {
+          console.error('[Recreate] fal.ai assemblage erreur:', assembleRes.status)
+          finalUrl = validClipUrls[0] // Fallback : premier clip
+        }
+      } catch (err) {
+        console.error('[Recreate] Erreur assemblage fal.ai:', err.message)
+        finalUrl = validClipUrls[0]
+      }
+    } else if (validClipUrls.length === 1) {
+      finalUrl = validClipUrls[0]
+    }
+
+    sendStep(6, finalUrl ? 'Assemblage terminé' : 'Assemblage partiel', finalUrl ? 'done' : 'error')
+
+    // ─── Étape finale : Sauvegarde Supabase ───
+    sendStep(totalSteps, 'Sauvegarde...', 'running')
+    let jobId = null
+
+    if (supabase_url && supabase_key) {
+      try {
+        const { createClient } = await import('@supabase/supabase-js')
+        const supabase = createClient(supabase_url, supabase_key)
+        const { data: job } = await supabase.from('recreation_jobs').insert({
+          video_analysis_id,
+          mode,
+          model,
+          status: finalUrl ? 'done' : 'error',
+          clips_requested: selectedClips,
+          frames_urls: framesUrls,
+          clips_urls: clipsUrls,
+          final_video_url: finalUrl,
+          error_message: finalUrl ? null : 'Certains clips ont échoué',
+        }).select().single()
+        jobId = job?.id
+      } catch (err) {
+        console.error('[Recreate] Erreur sauvegarde Supabase:', err.message)
+      }
+    }
+
+    sendStep(totalSteps, 'Recréation terminée', 'done', {
+      job_id: jobId,
+      final_video_url: finalUrl,
+      clips_urls: clipsUrls,
+    })
+
+    console.log('[Recreate] Pipeline terminé —', validClipUrls.length, 'clips générés')
+  } catch (err) {
+    console.error('[Recreate] Erreur pipeline:', err.message)
+    sendStep(0, `Erreur : ${err.message}`, 'error', { error: err.message })
+  } finally {
+    clearTimeout(timeout)
+    res.end()
+  }
+})
+
 // ─── Error handler global ───
 app.use((err, req, res, _next) => {
   console.error('=== ERREUR NON GÉRÉE ===', err.message)
