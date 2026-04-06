@@ -319,7 +319,7 @@ export default function Videos() {
                   Analyser
                 </button>
                 <button
-                  onClick={() => navigate('/clone')}
+                  onClick={() => navigate('/clone', { state: { video } })}
                   className="px-2.5 py-1.5 rounded-lg text-[11px] font-body font-medium text-on-primary bg-primary hover:bg-primary/90 transition-colors"
                 >
                   Recréer

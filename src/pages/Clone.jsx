@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import { Copy, Sparkles, ShoppingBag, Check, Eye, Star } from 'lucide-react'
 import HelpButton from '../components/HelpButton'
 import ScoreCircle from '../components/ScoreCircle'
@@ -45,8 +45,16 @@ const LANGUAGES = [
   { code: 'it', label: 'Italiano' },
 ]
 
+function formatNum(n) {
+  if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M'
+  if (n >= 1_000) return Math.round(n / 1_000) + 'K'
+  return String(n || 0)
+}
+
 export default function Clone() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const video = location.state?.video || {}
   const [mode, setMode] = useState('intelligent')
   const [keepAudio, setKeepAudio] = useState(true)
   const [model, setModel] = useState('seedance_1_5_pro')
@@ -68,7 +76,7 @@ export default function Clone() {
       {/* Breadcrumb */}
       <div className="flex items-center justify-between mb-1">
         <p className="text-xs font-body text-on-surface-variant/50 uppercase tracking-wider">
-          Vidéos &gt; @isa_dance &gt; <span className="text-on-surface-variant">Recréer</span>
+          Vidéos &gt; {video.account || '...'} &gt; <span className="text-on-surface-variant">Recréer</span>
         </p>
         <span className="text-xs font-body font-semibold text-on-surface-variant uppercase tracking-widest">
           Configuration recréation
@@ -89,28 +97,33 @@ export default function Clone() {
 
       {/* Card récap vidéo source */}
       <div className="bg-surface-container-lowest rounded-xl p-6 shadow-ambient flex items-center gap-5 mb-8">
-        <div className="w-24 h-32 rounded-xl bg-gradient-to-br from-on-surface/20 to-on-surface/5 flex items-center justify-center shrink-0">
-          <span className="text-3xl">🎬</span>
-        </div>
+        {video.thumbnail ? (
+          <img src={video.thumbnail} alt="" className="w-24 h-32 rounded-xl object-cover shrink-0" />
+        ) : (
+          <div className="w-24 h-32 rounded-xl bg-gradient-to-br from-on-surface/20 to-on-surface/5 flex items-center justify-center shrink-0">
+            <span className="text-3xl">🎬</span>
+          </div>
+        )}
         <div className="flex-1">
           <p className="text-[10px] font-body font-semibold text-primary uppercase tracking-widest mb-1">
             Source
           </p>
           <h3 className="font-headline font-black text-lg text-on-surface tracking-tight">
-            @isa_dance
+            {video.account || 'Vidéo source'}
           </h3>
-          <p className="font-body text-sm text-on-surface-variant">
-            #fruitstory — Viral Trend
-          </p>
           <div className="mt-2 flex items-center gap-4">
-            <span className="text-xs font-body text-on-surface-variant">
-              <span className="text-[10px] font-semibold uppercase tracking-widest text-on-surface-variant/60">Vues</span>{' '}
-              <span className="font-semibold text-on-surface text-sm">570K</span>
-            </span>
-            <span className="text-xs font-body text-on-surface-variant">
-              <span className="text-[10px] font-semibold uppercase tracking-widest text-on-surface-variant/60">Buzz Score</span>{' '}
-              <span className="font-semibold text-on-surface text-sm">92</span>
-            </span>
+            {video.views && (
+              <span className="text-xs font-body text-on-surface-variant">
+                <span className="text-[10px] font-semibold uppercase tracking-widest text-on-surface-variant/60">Vues</span>{' '}
+                <span className="font-semibold text-on-surface text-sm">{formatNum(video.views)}</span>
+              </span>
+            )}
+            {video.score && (
+              <span className="text-xs font-body text-on-surface-variant">
+                <span className="text-[10px] font-semibold uppercase tracking-widest text-on-surface-variant/60">Score</span>{' '}
+                <span className="font-semibold text-on-surface text-sm">{video.score}</span>
+              </span>
+            )}
           </div>
         </div>
       </div>
