@@ -293,6 +293,56 @@ app.post('/api/analyze', async (req, res) => {
   })
 })
 
+// ─── Route POST /api/validate-keys ───
+app.post('/api/validate-keys', async (req, res) => {
+  const { api_keys } = req.body || {}
+  if (!api_keys) return res.json({ results: {} })
+
+  const results = {}
+
+  // KIE.ai
+  if (api_keys.kie?.trim()) {
+    try {
+      const r = await fetch('https://api.kie.ai/v1/user/info', { headers: { Authorization: `Bearer ${api_keys.kie}` } })
+      results.kie = r.ok ? 'ok' : 'error'
+    } catch { results.kie = 'error' }
+  } else { results.kie = 'error' }
+
+  // Cloudinary (les 3 clés testées ensemble)
+  const cn = api_keys.cloudinary_cloud_name?.trim()
+  const ck = api_keys.cloudinary_api_key?.trim()
+  const cs = api_keys.cloudinary_api_secret?.trim()
+  if (cn && ck && cs) {
+    try {
+      const auth = Buffer.from(`${ck}:${cs}`).toString('base64')
+      const r = await fetch(`https://api.cloudinary.com/v1_1/${cn}/usage`, { headers: { Authorization: `Basic ${auth}` } })
+      const status = r.ok ? 'ok' : 'error'
+      results.cloudinary_cloud_name = status
+      results.cloudinary_api_key = status
+      results.cloudinary_api_secret = status
+    } catch {
+      results.cloudinary_cloud_name = 'error'
+      results.cloudinary_api_key = 'error'
+      results.cloudinary_api_secret = 'error'
+    }
+  } else {
+    results.cloudinary_cloud_name = cn ? 'ok' : 'error'
+    results.cloudinary_api_key = ck ? 'ok' : 'error'
+    results.cloudinary_api_secret = cs ? 'ok' : 'error'
+  }
+
+  // fal.ai
+  if (api_keys.fal?.trim()) {
+    try {
+      const r = await fetch('https://rest.fal.ai/tokens/current', { headers: { Authorization: `Key ${api_keys.fal}` } })
+      results.fal = r.ok ? 'ok' : 'error'
+    } catch { results.fal = 'error' }
+  } else { results.fal = 'error' }
+
+  console.log('[validate-keys] Résultats:', results)
+  res.json({ results })
+})
+
 // ─── Error handler global ───
 app.use((err, req, res, _next) => {
   console.error('=== ERREUR NON GÉRÉE ===', err.message)

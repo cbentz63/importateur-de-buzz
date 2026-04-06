@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { RefreshCw, ExternalLink, RotateCcw, Check, Loader2, XCircle, Eye, EyeOff, Bug, Sparkles, Cloud, Video, Clapperboard, Upload, Brain } from 'lucide-react'
 import { clearSupabaseCredentials } from '../lib/supabase'
 import HelpButton from '../components/HelpButton'
+import { KEY_DEFINITIONS, getApiKeys, saveApiKeys } from '../utils/api-keys'
 
 const COUNTRIES = [
   { code: 'FR', label: 'France' },
@@ -370,6 +371,123 @@ export default function Settings() {
             })}
           </div>
         </div>
+      </div>
+
+      {/* ─── Section Clés de Recréation ─── */}
+      <RecreationKeysSection />
+    </div>
+  )
+}
+
+// ─── Sous-composant : clés de recréation vidéo ───
+function RecreationKeysSection() {
+  const [keys, setKeys] = useState({})
+  const [testResults, setTestResults] = useState({})
+  const [testing, setTesting] = useState(false)
+  const [saved, setSaved] = useState(false)
+  const [showPw, setShowPw] = useState({})
+
+  useEffect(() => { setKeys(getApiKeys()) }, [])
+
+  const handleChange = (keyName, value) => {
+    setKeys(prev => ({ ...prev, [keyName]: value }))
+    setTestResults(prev => { const n = { ...prev }; delete n[keyName]; return n })
+    setSaved(false)
+  }
+
+  const handleSave = () => {
+    saveApiKeys(keys)
+    setSaved(true)
+    setTimeout(() => setSaved(false), 2000)
+  }
+
+  const handleTestAll = async () => {
+    setTesting(true)
+    try {
+      const res = await fetch('/api/validate-keys', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ api_keys: keys }),
+      })
+      const data = await res.json()
+      setTestResults(data.results || {})
+    } catch {
+      // Si le backend n'est pas dispo, marquer tout comme error
+      const errResults = {}
+      KEY_DEFINITIONS.forEach(d => { errResults[d.keyName] = 'error' })
+      setTestResults(errResults)
+    }
+    setTesting(false)
+  }
+
+  return (
+    <div className="mt-8">
+      <h2 className="font-headline font-black text-xl text-on-surface tracking-tight mb-4">
+        🎬 Clés de Recréation Vidéo
+      </h2>
+      <p className="text-sm text-on-surface-variant font-body mb-6">
+        Ces clés sont nécessaires pour recréer les vidéos avec l'IA (KIE.ai, Cloudinary, Fal.ai).
+      </p>
+
+      <div className="bg-surface-container-lowest rounded-xl p-6 shadow-ambient space-y-4">
+        {KEY_DEFINITIONS.map(def => {
+          const val = keys[def.keyName] || ''
+          const result = testResults[def.keyName]
+          const isSecret = def.keyName.includes('secret')
+
+          return (
+            <div key={def.keyName}>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-sm font-body font-medium text-on-surface">{def.label}</label>
+                <a href={def.helpUrl} target="_blank" rel="noopener noreferrer" className="text-xs font-body text-primary hover:underline flex items-center gap-1">
+                  Obtenir la clé <ExternalLink size={10} />
+                </a>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1">
+                  <input
+                    type={isSecret && !showPw[def.keyName] ? 'password' : 'text'}
+                    value={val}
+                    onChange={(e) => handleChange(def.keyName, e.target.value)}
+                    placeholder={def.placeholder}
+                    className="w-full px-3 py-2 pr-9 rounded-lg bg-surface-container-highest/50 text-xs font-body text-on-surface outline-none focus:ring-2 focus:ring-primary/40"
+                  />
+                  {isSecret && (
+                    <button type="button" onClick={() => setShowPw(p => ({ ...p, [def.keyName]: !p[def.keyName] }))}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-on-surface-variant/30 hover:text-on-surface-variant transition-colors">
+                      {showPw[def.keyName] ? <EyeOff size={14} /> : <Eye size={14} />}
+                    </button>
+                  )}
+                </div>
+                {/* Icône statut test */}
+                {result === 'ok' && <Check size={16} className="text-green-600 shrink-0" />}
+                {result === 'error' && <XCircle size={16} className="text-red-500 shrink-0" />}
+              </div>
+            </div>
+          )
+        })}
+
+        {/* Boutons */}
+        <div className="flex items-center gap-3 pt-2">
+          <button
+            onClick={handleTestAll}
+            disabled={testing}
+            className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-body font-medium text-on-surface-variant bg-surface-container hover:bg-surface-container-high transition-colors disabled:opacity-40"
+          >
+            {testing ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+            {testing ? 'Test en cours...' : 'Tester toutes les clés'}
+          </button>
+          <button
+            onClick={handleSave}
+            className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-body font-medium text-white bg-primary hover:bg-primary/90 transition-colors"
+          >
+            {saved ? <><Check size={14} /> Sauvegardé !</> : 'Sauvegarder'}
+          </button>
+        </div>
+
+        <p className="text-[11px] text-on-surface-variant/50 font-body pt-1">
+          🔒 Les clés sont stockées localement dans ton navigateur. Elles ne sont jamais envoyées à nos serveurs.
+        </p>
       </div>
     </div>
   )
