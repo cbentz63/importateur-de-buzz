@@ -607,8 +607,16 @@ app.post('/api/recreate', async (req, res) => {
   }).select().single()
 
   if (insertErr || !job) {
-    console.error('[Recreate] Erreur création job:', insertErr?.message)
-    return res.status(500).json({ error: 'Impossible de créer le job de recréation.' })
+    const msg = insertErr?.message || 'Inconnue'
+    console.error('[Recreate] Erreur création job:', msg, insertErr)
+    // Détection du schéma mal typé (colonnes integer au lieu de jsonb)
+    if (/integer|type mismatch|invalid input syntax/i.test(msg)) {
+      return res.status(500).json({
+        error: 'Schéma Supabase incompatible. Exécutez le script docs/migration-fix-recreation-jobs.sql dans le SQL Editor Supabase.',
+        details: msg,
+      })
+    }
+    return res.status(500).json({ error: 'Impossible de créer le job de recréation.', details: msg })
   }
 
   const jobId = job.id
