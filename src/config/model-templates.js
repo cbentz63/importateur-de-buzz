@@ -16,19 +16,18 @@ export const MODEL_CONFIGS = {
     badge: '💰 Meilleur rapport qualité/prix',
     cost_per_clip_usd: 0.10,
     max_reference_images: 2,
-    supports_audio: false,
+    supports_audio: true,
     supports_first_last_frame: false,
     supports_video_ref: false,
     max_prompt_words: 200,
-    // Negative prompt additions specific to this model
     negative_prompt_suffix: 'watermark, logo, text overlay, subtitle burn-in',
-    // What to strip from canonical prompt for this model
     prompt_adaptations: {
-      remove_audio_references: true,
+      remove_audio_references: false,
+      integrate_audio_in_prompt: true,
       simplify_camera_movement: false,
       max_characters_described: 2,
     },
-    notes_fr: 'Recommandé pour la majorité des cas. Limité à 2 images de référence — prioriser character_ref + first_frame.',
+    notes_fr: 'Recommandé pour la majorité des cas. Audio natif (dialogue, musique, SFX). Limité à 2 images de référence.',
   },
 
   seedance_2_0: {
@@ -37,19 +36,19 @@ export const MODEL_CONFIGS = {
     badge: '🎬 Ultra qualité',
     cost_per_clip_usd: 0.90,
     max_reference_images: 9,
-    supports_audio: false,
+    supports_audio: true,
     supports_first_last_frame: true,
     supports_video_ref: true,
     max_prompt_words: 300,
     negative_prompt_suffix: 'watermark, overexposed highlights, crushed blacks',
     prompt_adaptations: {
-      remove_audio_references: true,
+      remove_audio_references: false,
+      integrate_audio_in_prompt: true,
       simplify_camera_movement: false,
       max_characters_described: 5,
-      // Seedance 2.0 specific: can specify first AND last frame
       add_first_last_frame_instruction: true,
     },
-    notes_fr: 'Supporte first/last frame pour une continuité parfaite entre clips. Jusqu\'à 9 images de référence. Utiliser pour les plans critiques (hook, climax).',
+    notes_fr: 'Audio natif. First/last frame pour continuité parfaite. Jusqu\'à 9 images de référence.',
   },
 
   seedance_2_0_fast: {
@@ -58,18 +57,19 @@ export const MODEL_CONFIGS = {
     badge: '⚡ Rapide + qualité',
     cost_per_clip_usd: 0.83,
     max_reference_images: 9,
-    supports_audio: false,
+    supports_audio: true,
     supports_first_last_frame: true,
     supports_video_ref: true,
     max_prompt_words: 300,
     negative_prompt_suffix: 'watermark, overexposed highlights, crushed blacks',
     prompt_adaptations: {
-      remove_audio_references: true,
+      remove_audio_references: false,
+      integrate_audio_in_prompt: true,
       simplify_camera_movement: false,
       max_characters_described: 5,
       add_first_last_frame_instruction: true,
     },
-    notes_fr: 'Version rapide de Seedance 2.0. Même qualité, génération plus rapide. Légèrement moins cher.',
+    notes_fr: 'Audio natif. Version rapide de Seedance 2.0. Même qualité, génération plus rapide.',
   },
 
   kling_3_0: {
@@ -78,25 +78,25 @@ export const MODEL_CONFIGS = {
     badge: '🎯 Consistency native',
     cost_per_clip_usd: 0.60,
     max_reference_images: 5,
-    supports_audio: false,
+    supports_audio: true,
     supports_first_last_frame: false,
     supports_video_ref: false,
     max_prompt_words: 250,
     negative_prompt_suffix: 'blurry background, shallow depth of field artifacts, face morphing',
     prompt_adaptations: {
-      remove_audio_references: true,
+      remove_audio_references: false,
+      integrate_audio_in_prompt: true,
       simplify_camera_movement: false,
       max_characters_described: 4,
-      // Kling excels at character consistency — emphasize character refs
       prioritize_character_refs: true,
     },
-    notes_fr: 'Excellente consistency des personnages entre les plans. Idéal pour les vidéos avec un personnage récurrent. 4-5 photos de référence.',
+    notes_fr: 'Audio natif. Excellente consistency des personnages. Idéal pour vidéos avec personnage récurrent.',
   },
 
   grok_imagine: {
     id: 'grok_imagine',
     label: 'Grok Imagine',
-    badge: '🔊 Audio natif',
+    badge: '🖼️ Text-to-Video',
     cost_per_clip_usd: 0.10,
     max_reference_images: 7,
     supports_audio: true,
@@ -105,13 +105,12 @@ export const MODEL_CONFIGS = {
     max_prompt_words: 200,
     negative_prompt_suffix: 'muffled audio, echo, audio desync, lip sync mismatch',
     prompt_adaptations: {
-      remove_audio_references: false, // Grok USES audio direction
-      simplify_camera_movement: true, // Grok less precise on camera
-      max_characters_described: 3,
-      // Grok-specific: append audio direction to main prompt
+      remove_audio_references: false,
       integrate_audio_in_prompt: true,
+      simplify_camera_movement: true,
+      max_characters_described: 3,
     },
-    notes_fr: 'Seul modèle avec audio natif (dialogue + musique + SFX intégrés). Idéal pour les talking heads et les vidéos avec voix. Jusqu\'à 7 images de référence.',
+    notes_fr: 'Audio natif. Idéal pour les talking heads et les vidéos avec voix. Jusqu\'à 7 images de référence.',
   },
 };
 
@@ -256,13 +255,7 @@ function generateWarnings(config, originalImages, filteredImages) {
     });
   }
 
-  if (!config.supports_audio) {
-    warnings.push({
-      type: 'no_audio',
-      message_fr: `${config.label} ne supporte pas l'audio natif. L'audio devra être ajouté en post-production.`,
-      severity: 'info',
-    });
-  }
+  // Tous les modèles supportent l'audio natif — plus de warning no_audio
 
   if (!config.supports_first_last_frame) {
     const hadLastFrame = originalImages.some(img => img.image_role === 'last_frame');

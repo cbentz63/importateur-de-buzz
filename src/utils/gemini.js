@@ -40,7 +40,7 @@ export async function checkAnalysisCache(tiktokUrl) {
 /**
  * Sauvegarde une analyse dans Supabase.
  */
-async function saveAnalysisToSupabase(tiktokUrl, videoInfo, analysis, cloning, summary) {
+async function saveAnalysisToSupabase(tiktokUrl, videoInfo, analysis, cloning, summary, videoDownloadUrl) {
   const supabase = getSupabase()
   if (!supabase || !analysis) return
 
@@ -54,6 +54,7 @@ async function saveAnalysisToSupabase(tiktokUrl, videoInfo, analysis, cloning, s
       tiktok_video_id: tiktokVideoId,
       account_name: videoInfo?.account || null,
       video_metadata: videoInfo || null,
+      video_download_url: videoDownloadUrl || null,
       analysis,
       cloning: cloning || null,
       summary: summary || null,
@@ -143,10 +144,12 @@ export async function runAnalysisPipeline(tiktokUrl, videoInfo, { onStep, forceR
 
   setStep(1)
   let stepIndex = 1
+  // Timer ajusté pour le mode séquentiel (free tier Gemini : ~45s par étape avec délai 15s)
+  // En mode parallèle (plan payant), l'analyse termine avant que le timer arrive au bout
   const progressTimer = setInterval(() => {
     stepIndex = Math.min(stepIndex + 1, 7) // avance jusqu'à l'étape 7 (Prompts)
     setStep(stepIndex)
-  }, 30000)
+  }, 45000)
 
   try {
     const res = await fetch('/api/analyze', {
@@ -185,8 +188,8 @@ export async function runAnalysisPipeline(tiktokUrl, videoInfo, { onStep, forceR
       }
     }
 
-    // Sauvegarder dans Supabase (non bloquant)
-    saveAnalysisToSupabase(tiktokUrl, videoInfo, data.analysis, data.cloning, data.summary)
+    // Sauvegarder dans Supabase (non bloquant) — inclut l'URL MP4 pour la recréation
+    saveAnalysisToSupabase(tiktokUrl, videoInfo, data.analysis, data.cloning, data.summary, videoDownloadUrl)
 
     setStep(9) // Rapport prêt
     return {

@@ -1,25 +1,27 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { CheckCircle2, Loader2, Circle, Clock, XCircle, Download, Sparkles, Zap, Volume2 } from 'lucide-react'
 
 function StepIcon({ status }) {
   if (status === 'done') return <div className="w-7 h-7 rounded-full bg-green-500 flex items-center justify-center"><CheckCircle2 size={16} className="text-white" /></div>
-  if (status === 'running') return <div className="w-7 h-7 rounded-full bg-primary flex items-center justify-center"><Loader2 size={16} className="text-white animate-spin" /></div>
-  if (status === 'error') return <div className="w-7 h-7 rounded-full bg-error flex items-center justify-center"><XCircle size={16} className="text-white" /></div>
-  return <div className="w-7 h-7 rounded-full bg-surface-container-high flex items-center justify-center"><Circle size={14} className="text-on-surface-variant/30" /></div>
+  if (status === 'running') return <div className="w-7 h-7 rounded-full bg-orange-500 flex items-center justify-center"><Loader2 size={16} className="text-white animate-spin" /></div>
+  if (status === 'error') return <div className="w-7 h-7 rounded-full bg-red-500 flex items-center justify-center"><XCircle size={16} className="text-white" /></div>
+  return <div className="w-7 h-7 rounded-full bg-gray-400 flex items-center justify-center"><Circle size={14} className="text-white/50" /></div>
 }
 
 export default function CloneProgress() {
   const navigate = useNavigate()
   const location = useLocation()
-  const { video, apiKeys, mode, model, supabase_url, supabase_key } = location.state || {}
+  const { video, analysisId, apiKeys, keepAudio, targetLanguage, mode, model, supabase_url, supabase_key, brandProfile, brandProposal } = location.state || {}
 
   const [steps, setSteps] = useState([])
-  const [currentStep, setCurrentStep] = useState(null)
   const [result, setResult] = useState(null)
   const [error, setError] = useState(null)
   const [isRunning, setIsRunning] = useState(false)
   const [elapsed, setElapsed] = useState(0)
+  const [jobId, setJobId] = useState(null)
+  const pollingRef = useRef(null)
+  const hasLaunched = useRef(false)
 
   // Timer pour le compteur de temps
   useEffect(() => {
@@ -28,13 +30,16 @@ export default function CloneProgress() {
     return () => clearInterval(interval)
   }, [isRunning])
 
-  // Lancer le SSE au mount
+  // Lancer la recréation au mount (guard contre double exécution StrictMode)
   useEffect(() => {
+    if (hasLaunched.current) return
+    hasLaunched.current = true
     if (!apiKeys || !video) {
       setError('Paramètres manquants. Retournez à la page de configuration.')
       return
     }
     startRecreation()
+    return () => { if (pollingRef.current) clearInterval(pollingRef.current) }
   }, [])
 
   const startRecreation = async () => {
@@ -44,78 +49,84 @@ export default function CloneProgress() {
     setError(null)
     setElapsed(0)
 
-    // video_analysis_id pas toujours dispo — on envoie 'none' et le backend gèrera
-    const videoAnalysisId = video?.analysisId || 'none'
+    const videoAnalysisId = analysisId || 'none'
+    const tiktokUrl = video?.videoUrl || video?.raw?.webVideoUrl || ''
+    console.log('🚀 Pipeline launched (single) — id:', videoAnalysisId, '| tiktok_url:', tiktokUrl)
 
     try {
+      // POST /api/recreate → { job_id }
       const response = await fetch('/api/recreate', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           video_analysis_id: videoAnalysisId,
+          tiktok_url: tiktokUrl,
           mode: mode || 'faithful',
           model: model || 'seedance_1.5',
           clips: 'all',
+          keep_audio: keepAudio !== false,
+          target_language: targetLanguage || 'fr',
+          gemini_key: localStorage.getItem('gemini_key') || '',
           api_keys: apiKeys,
           supabase_url: supabase_url || '',
           supabase_key: supabase_key || '',
+          ...(brandProfile ? { brand_brief: brandProfile } : {}),
+          ...(brandProposal ? { brand_proposal: brandProposal } : {}),
         }),
       })
 
-      // Erreur JSON (validation body)
-      const contentType = response.headers.get('content-type')
-      if (contentType?.includes('application/json')) {
-        const data = await response.json()
-        setError(data.error || 'Erreur de validation')
+      const data = await response.json()
+      if (!response.ok || data.error) {
+        setError(data.error || `Erreur ${response.status}`)
         setIsRunning(false)
         return
       }
 
-      // Lire le flux SSE
-      const reader = response.body.getReader()
-      const decoder = new TextDecoder()
-      let buffer = ''
+      console.log('[CloneProgress] Job créé:', data.job_id)
+      setJobId(data.job_id)
 
-      while (true) {
-        const { done, value } = await reader.read()
-        if (done) break
-
-        buffer += decoder.decode(value, { stream: true })
-        const lines = buffer.split('\n')
-        buffer = lines.pop()
-
-        for (const line of lines) {
-          if (line.startsWith('data: ')) {
-            try {
-              const event = JSON.parse(line.slice(6))
-              setSteps(prev => {
-                // Remplacer l'étape existante ou ajouter
-                const existing = prev.findIndex(s => s.step === event.step && s.label === event.label)
-                if (existing >= 0) { const next = [...prev]; next[existing] = event; return next }
-                return [...prev, event]
-              })
-              setCurrentStep(event)
-
-              if (event.status === 'done' && event.final_video_url) {
-                setResult({ job_id: event.job_id, final_video_url: event.final_video_url, clips_urls: event.clips_urls || [] })
-              }
-              if (event.status === 'error') {
-                setError(event.error || event.label || 'Erreur')
-              }
-            } catch { /* SSE malformé */ }
-          }
-        }
-      }
+      // Démarrer le polling toutes les 2s
+      pollingRef.current = setInterval(() => pollStatus(data.job_id), 2000)
     } catch (err) {
       setError(`Connexion perdue : ${err.message}`)
+      setIsRunning(false)
     }
+  }
 
-    setIsRunning(false)
+  const pollStatus = async (id) => {
+    try {
+      const res = await fetch(`/api/recreate/status?job_id=${id}&supabase_url=${encodeURIComponent(supabase_url || '')}&supabase_key=${encodeURIComponent(supabase_key || '')}`)
+      if (!res.ok) return
+
+      const data = await res.json()
+      const progressSteps = data.progress_data?.steps || []
+      setSteps(progressSteps)
+
+      // Job terminé
+      if (data.status === 'done') {
+        clearInterval(pollingRef.current)
+        pollingRef.current = null
+        setIsRunning(false)
+        if (data.final_video_url) {
+          setResult({ final_video_url: data.final_video_url, clips_urls: data.clips_urls || [] })
+        }
+      }
+
+      // Job en erreur
+      if (data.status === 'error') {
+        clearInterval(pollingRef.current)
+        pollingRef.current = null
+        setIsRunning(false)
+        setError(data.error_message || 'Erreur de recréation')
+      }
+    } catch {
+      // Erreur réseau ponctuelle — on continue de poll
+    }
   }
 
   const formatTime = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
-  const modeLabel = mode === 'smart' ? 'Mode Intelligent' : 'Mode Fidèle'
+  const modeLabel = mode === 'smart' ? 'Mode Intelligent' : mode === 'brand' ? 'Mode Marque' : 'Mode Fidèle'
   const modelLabel = { 'seedance_1.5': 'Seedance 1.5 Pro', 'seedance_2.0': 'Seedance 2.0', 'kling_3.0': 'Kling 3.0', 'grok_imagine': 'Grok Imagine' }[model] || model
 
   return (
@@ -139,10 +150,12 @@ export default function CloneProgress() {
           <Zap size={14} strokeWidth={1.5} className="text-primary" />
           {modelLabel}
         </span>
-        <span className="flex items-center gap-1.5 bg-surface-container-lowest shadow-ambient px-4 py-2 rounded-full text-xs font-body font-medium text-on-surface">
-          <Volume2 size={14} strokeWidth={1.5} className="text-primary" />
-          Audio original conservé
-        </span>
+        {keepAudio && (
+          <span className="flex items-center gap-1.5 bg-surface-container-lowest shadow-ambient px-4 py-2 rounded-full text-xs font-body font-medium text-on-surface">
+            <Volume2 size={14} strokeWidth={1.5} className="text-primary" />
+            Audio original conservé
+          </span>
+        )}
         {(() => {
           const dur = video?.duration || video?.raw?.videoMeta?.duration || video?.raw?.video?.duration || 0
           if (!dur) return null
@@ -157,19 +170,22 @@ export default function CloneProgress() {
         })()}
       </div>
 
-      {/* Stepper SSE */}
+      {/* Stepper */}
       <div className="bg-surface-container-lowest rounded-xl p-10 shadow-ambient">
         {steps.length > 0 ? (
           <div className="relative pl-8">
-            {steps.map((step, i) => {
-              const isLast = i === steps.length - 1
+            {/* Dédupliquer : garder la dernière entrée par numéro d'étape */}
+            {(() => {
+              const seen = new Map()
+              for (const s of steps) seen.set(s.step, s)
+              return [...seen.values()]
+            })().map((step, i, arr) => {
+              const isLast = i === arr.length - 1
               return (
-                <div key={`${step.step}-${step.label}-${i}`} className="relative pb-8 last:pb-0">
+                <div key={`${step.step}-${i}`} className="relative pb-8 last:pb-0">
                   {!isLast && (
                     <div className={`absolute left-[-20px] top-8 w-0.5 h-full ${
-                      step.status === 'done' ? 'bg-green-500' :
-                      step.status === 'running' ? 'bg-gradient-to-b from-primary to-outline-variant/20' :
-                      'border-l-2 border-dashed border-outline-variant/20'
+                      step.status === 'done' ? 'bg-green-500' : 'bg-gray-300'
                     }`} />
                   )}
                   <div className="absolute left-[-32px] top-0">
@@ -177,14 +193,14 @@ export default function CloneProgress() {
                   </div>
                   <div>
                     <h3 className={`font-body font-semibold text-sm ${
-                      step.status === 'error' ? 'text-error' :
+                      step.status === 'error' ? 'text-red-500' :
                       step.status === 'done' ? 'text-on-surface' :
                       step.status === 'running' ? 'text-on-surface' :
                       'text-on-surface-variant/50'
                     }`}>
                       {step.label}
                     </h3>
-                    {step.error && <p className="font-body text-xs text-error mt-0.5">{step.error}</p>}
+                    {step.error && <p className="font-body text-xs text-red-500 mt-0.5">{step.error}</p>}
                   </div>
                 </div>
               )
@@ -232,7 +248,7 @@ export default function CloneProgress() {
                   <video src={url} className="w-full rounded-lg aspect-video bg-black" controls muted playsInline />
                   <div className="flex items-center justify-between mt-2">
                     <span className="text-xs font-body text-on-surface-variant">Clip {i + 1}</span>
-                    <a href={url} download className="flex items-center gap-1 text-xs font-body text-primary hover:underline">
+                    <a href={url.includes('/upload/') ? url.replace('/upload/', '/upload/fl_attachment/') : url} download={`clip-${i + 1}.mp4`} className="flex items-center gap-1 text-xs font-body text-primary hover:underline">
                       <Download size={12} /> Télécharger
                     </a>
                   </div>
@@ -247,7 +263,7 @@ export default function CloneProgress() {
               <video src={result.final_video_url} className="w-full rounded-lg aspect-video bg-black" controls playsInline />
               <div className="flex items-center justify-between mt-3">
                 <span className="font-body font-medium text-sm text-on-surface">Vidéo finale</span>
-                <a href={result.final_video_url} download className="flex items-center gap-2 bg-primary hover:bg-primary/90 text-on-primary font-body font-medium text-sm px-4 py-2 rounded-lg transition-colors">
+                <a href={result.final_video_url.includes('/upload/') ? result.final_video_url.replace('/upload/', '/upload/fl_attachment/') : result.final_video_url} download="video-finale.mp4" className="flex items-center gap-2 bg-primary hover:bg-primary/90 text-on-primary font-body font-medium text-sm px-4 py-2 rounded-lg transition-colors">
                   <Download size={14} /> Télécharger
                 </a>
               </div>
@@ -256,8 +272,8 @@ export default function CloneProgress() {
 
           {/* Actions post-recréation */}
           <div className="flex items-center justify-center gap-4 pt-2">
-            <button onClick={() => navigate('/publication')} className="bg-primary hover:bg-primary/90 text-on-primary font-body font-medium text-sm px-6 py-2.5 rounded-lg transition-colors">
-              Publier sur TikTok
+            <button onClick={() => navigate('/videos')} className="bg-primary hover:bg-primary/90 text-on-primary font-body font-medium text-sm px-6 py-2.5 rounded-lg transition-colors">
+              Retour aux vidéos
             </button>
             <button onClick={() => navigate('/clone', { state: { video } })} className="text-sm text-on-surface-variant font-body hover:text-on-surface transition-colors">
               Recréer à nouveau

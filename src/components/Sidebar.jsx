@@ -1,30 +1,24 @@
-import { NavLink, useNavigate } from 'react-router-dom'
-import { Radar, Video, Rocket, Send, Settings } from 'lucide-react'
+import { NavLink, Link } from 'react-router-dom'
+import { Radar, Video, Rocket, Settings } from 'lucide-react'
 
 const navItems = [
   { to: '/radar', label: 'Radar', icon: Radar },
   { to: '/videos', label: 'Vidéos', icon: Video },
   { to: '/clone', label: 'Recréer', icon: Rocket },
-  { to: '/publication', label: 'Publication', icon: Send },
 ]
 
 export default function Sidebar() {
-  const navigate = useNavigate()
-
   return (
     <aside className="fixed left-0 top-0 bottom-0 w-[240px] bg-sidebar flex flex-col z-50">
       {/* Logo */}
-      <div
-        className="px-6 pt-6 pb-2 cursor-pointer"
-        onClick={() => navigate('/hub')}
-      >
+      <Link to="/hub" className="block px-6 pt-6 pb-2 cursor-pointer hover:opacity-80 transition-opacity">
         <h1 className="font-headline font-black text-white text-lg tracking-tight">
           NANAKIA
         </h1>
         <p className="text-xs text-white/50 font-body mt-0.5">
           IMPORTATEUR DE BUZZ
         </p>
-      </div>
+      </Link>
 
       {/* Navigation */}
       <nav className="flex-1 px-3 mt-6 space-y-1">

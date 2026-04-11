@@ -4,12 +4,10 @@ import Onboarding from './pages/Onboarding'
 import Radar from './pages/Radar'
 import Videos from './pages/Videos'
 import Clone from './pages/Clone'
-import Publication from './pages/Publication'
 import Settings from './pages/Settings'
 import Hub from './pages/Hub'
 import Analysis from './pages/Analysis'
 import CloneProgress from './pages/CloneProgress'
-import CloneResult from './pages/CloneResult'
 import { hasSupabaseCredentials } from './lib/supabase'
 
 function DefaultRedirect() {
@@ -33,8 +31,6 @@ function App() {
           <Route path="/analysis" element={<Analysis />} />
           <Route path="/clone" element={<Clone />} />
           <Route path="/clone/progress" element={<CloneProgress />} />
-          <Route path="/clone/result" element={<CloneResult />} />
-          <Route path="/publication" element={<Publication />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/hub" element={<Hub />} />
         </Route>

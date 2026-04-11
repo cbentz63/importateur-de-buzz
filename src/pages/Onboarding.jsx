@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Clock, ArrowLeft, CheckCircle2, XCircle, Loader2, Copy, Check, AlertTriangle, ExternalLink, Eye, EyeOff, HelpCircle, Bug, Sparkles, Cloud, Video, Clapperboard, Upload, Brain } from 'lucide-react'
+import { Clock, ArrowLeft, CheckCircle2, XCircle, Loader2, Copy, Check, AlertTriangle, ExternalLink, Eye, EyeOff, HelpCircle, Bug, Sparkles, Cloud, Video, Clapperboard } from 'lucide-react'
 import { testSupabaseConnection, initSupabase } from '../lib/supabase'
 import HelpButton from '../components/HelpButton'
 import { SQL_INSTALL_SCRIPT } from '../lib/sqlScript'
@@ -11,15 +11,11 @@ const API_SERVICES = [
   { id: 'kie', name: 'KIE.ai', description: 'Génération vidéo IA', icon: Video, lsKey: 'kie_key', placeholder: 'kie_...', sectionId: 'onboarding_kie', testable: true, group: 'clone' },
   { id: 'cloudinary', name: 'Cloudinary', description: 'Stockage médias', icon: Cloud, lsKey: 'cloudinary_cloud_name', placeholder: 'votre-cloud-name', sectionId: 'onboarding_cloudinary', testable: false, group: 'clone', multiField: true },
   { id: 'fal', name: 'Fal.ai', description: 'Montage vidéo', icon: Clapperboard, lsKey: 'fal_key', placeholder: 'fal_...', sectionId: 'onboarding_fal', testable: false, group: 'clone' },
-  { id: 'uploadpost', name: 'UploadPost', description: 'Publication TikTok', icon: Upload, lsKey: 'uploadpost_key', placeholder: 'up_...', sectionId: 'onboarding_uploadpost', testable: false, group: 'publish' },
-  { id: 'openrouter', name: 'OpenRouter', description: 'IA avancée', icon: Brain, lsKey: 'openrouter_key', placeholder: 'sk-or-...', sectionId: 'onboarding_openrouter', testable: true, group: 'optional' },
 ]
 
 const SERVICE_GROUPS = [
   { id: 'detect', emoji: '🔍', label: 'DÉTECTER LES TENDANCES', badge: 'Requis pour commencer', badgeColor: 'bg-primary/10 text-primary' },
   { id: 'clone', emoji: '🎬', label: 'RECRÉER LES VIDÉOS', badge: 'Requis pour la recréation', badgeColor: 'bg-tertiary/10 text-tertiary' },
-  { id: 'publish', emoji: '📱', label: 'PUBLIER', badge: 'Requis pour la publication', badgeColor: 'bg-green-100 text-green-700' },
-  { id: 'optional', emoji: '⚡', label: 'OPTIONNEL', badge: 'Optionnel', badgeColor: 'bg-surface-container-high text-on-surface-variant/60' },
 ]
 
 // Fonctions de test pour chaque service
@@ -36,12 +32,6 @@ async function testServiceKey(serviceId, key) {
       }
       case 'kie': {
         const res = await fetch('https://api.kie.ai/api/v1/user/credits', {
-          headers: { 'Authorization': `Bearer ${key}` },
-        })
-        return res.ok
-      }
-      case 'openrouter': {
-        const res = await fetch('https://openrouter.ai/api/v1/models', {
           headers: { 'Authorization': `Bearer ${key}` },
         })
         return res.ok

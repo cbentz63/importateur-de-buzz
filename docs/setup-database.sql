@@ -23,8 +23,6 @@ CREATE TYPE IF NOT EXISTS analysis_status AS ENUM ('empty', 'queued', 'running',
 CREATE TYPE IF NOT EXISTS clone_status AS ENUM ('empty', 'running', 'done', 'error');
 CREATE TYPE IF NOT EXISTS clone_mode AS ENUM ('faithful', 'intelligent', 'brand');
 CREATE TYPE IF NOT EXISTS clone_model AS ENUM ('seedance_1_5_pro', 'kling_3_0', 'grok_imagine', 'seedance_2_0_fast', 'seedance_2_0');
-CREATE TYPE IF NOT EXISTS publication_status AS ENUM ('draft', 'scheduled', 'publishing', 'published', 'error');
-CREATE TYPE IF NOT EXISTS tiktok_privacy AS ENUM ('public', 'friends', 'private');
 
 
 -- ============================================================================
@@ -192,18 +190,6 @@ CREATE TABLE IF NOT EXISTS selected_videos (
   clone_report jsonb,
   clone_video_url text,
   clone_cost real,
-  publication_status publication_status DEFAULT 'draft',
-  publication_caption text,
-  publication_cover_timestamp_ms integer,
-  publication_scheduled_at timestamptz,
-  publication_privacy tiktok_privacy DEFAULT 'public',
-  publication_allow_comments boolean DEFAULT true,
-  publication_allow_duets boolean DEFAULT false,
-  publication_allow_stitch boolean DEFAULT false,
-  publication_is_ai_generated boolean DEFAULT true,
-  publication_uploadpost_job_id text,
-  publication_tiktok_url text,
-  published_at timestamptz,
   created_at timestamptz DEFAULT now(),
   updated_at timestamptz DEFAULT now()
 );
@@ -219,6 +205,7 @@ CREATE TABLE IF NOT EXISTS video_analyses (
   tiktok_video_id text,
   account_name text,
   video_metadata jsonb,
+  video_download_url text,
   analysis jsonb,
   cloning jsonb,
   summary text,
@@ -236,13 +223,18 @@ CREATE TABLE IF NOT EXISTS video_analyses (
 CREATE TABLE IF NOT EXISTS recreation_jobs (
   id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
   video_analysis_id uuid REFERENCES video_analyses(id) ON DELETE CASCADE,
-  mode text NOT NULL CHECK (mode IN ('faithful', 'smart')),
+  mode text NOT NULL CHECK (mode IN ('faithful', 'smart', 'brand')),
   model text NOT NULL,
   status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'validating', 'extracting', 'generating', 'assembling', 'done', 'error')),
+  progress_data jsonb DEFAULT '{"steps":[]}',
+  brand_brief jsonb,
+  brand_proposal_chosen jsonb,
   clips_requested jsonb NOT NULL DEFAULT '[]',
   frames_urls jsonb DEFAULT '[]',
   clips_urls jsonb DEFAULT '[]',
   final_video_url text,
+  asset_zero_url text,
+  source_audio_tag text,
   error_message text,
   created_at timestamptz DEFAULT now(),
   updated_at timestamptz DEFAULT now()
@@ -321,6 +313,31 @@ CREATE TRIGGER tr_recreation_jobs_updated BEFORE UPDATE ON recreation_jobs
 INSERT INTO app_settings (default_country, default_trends_count, default_videos_count, default_enrichment)
 VALUES ('FR', 5, 10, 'top5')
 ON CONFLICT DO NOTHING;
+
+INSERT INTO help_content (section_id, title, description, vimeo_url, action_url, action_label, is_tip, tip_condition) VALUES
+('onboarding_welcome', 'Bienvenue dans Importateur de Buzz', 'Découvrez comment installer et configurer votre application en moins de 60 minutes.', NULL, NULL, NULL, false, NULL),
+('onboarding_supabase', 'Connexion à Supabase', 'Créez votre compte Supabase gratuit et récupérez votre URL de projet et votre clé anon. Rendez-vous sur supabase.com, créez un nouveau projet, puis copiez l''URL et la clé anon depuis les paramètres API.', 'https://vimeo.com/1180055332/765afad629', 'https://supabase.com/', 'Créer un compte Supabase', false, NULL),
+('onboarding_apify', 'Clé API Apify', 'Créez votre compte Apify et récupérez votre token API pour le scraping TikTok.', NULL, 'https://www.apify.com?fpr=m6ekuk', 'Créer un compte Apify', false, NULL),
+('onboarding_gemini', 'Clé API Gemini', 'Accédez à Google AI Studio pour obtenir votre clé API Gemini (gratuit, 500 req/jour).', NULL, 'https://aistudio.google.com/apikey', 'Obtenir une clé Gemini', false, NULL),
+('onboarding_cloudinary', 'Configuration Cloudinary', 'Créez votre compte Cloudinary pour le stockage média et l''extraction de frames.', NULL, 'https://cloudinary.com/users/register_free', 'Créer un compte Cloudinary', false, NULL),
+('onboarding_kie', 'Configuration KIE.ai', 'Créez votre compte KIE.ai pour la génération vidéo IA (Seedance, Kling, Grok).', NULL, 'https://kie.ai/?ref=01a6e7a9b1f6b02439d36fd87083904c', 'Obtenir une clé KIE.ai', false, NULL),
+('onboarding_fal', 'Configuration Fal.ai', 'Créez votre compte Fal.ai pour l''assemblage et le montage vidéo final.', NULL, 'https://fal.ai/dashboard/keys', 'Obtenir une clé Fal.ai', false, NULL),
+('radar_overview', 'Comment fonctionne le Radar', 'Le Radar détecte les tendances TikTok par hashtags, mots-clés ou URL. Il utilise Apify pour scraper les données et calcule un Trend Score basé sur le rang, le momentum, la fraîcheur, le volume et la qualité des vidéos.', NULL, NULL, NULL, false, NULL),
+('radar_hashtags', 'Radar Hashtags', 'Détectez les hashtags trending par pays. Le Trend Score combine le rang, le momentum, le volume et l''accélération.', NULL, NULL, NULL, false, NULL),
+('radar_search', 'Recherche par mots-clés', 'Recherchez des vidéos par mot-clé avec tri par pertinence, likes ou date.', NULL, NULL, NULL, false, NULL),
+('radar_import', 'Import par URL', 'Collez l''URL d''une vidéo TikTok pour l''analyser et découvrir son contexte.', NULL, NULL, NULL, false, NULL),
+('radar_sound', 'Sound Radar', 'Les sons détectés dans les vidéos scrapées. Les sons Original indiquent un potentiel format trend.', NULL, NULL, NULL, false, NULL),
+('videos_overview', 'Liste des vidéos', 'Les vidéos sont triées par Priority Score (100 pts). Le score combine vues, partages, saves, overperformance et engagement. Les scores avec ~ indiquent que le profil n''a pas été enrichi.', NULL, NULL, NULL, false, NULL),
+('analysis_marketing', 'Analyse Marketing', 'Rapport complet : hook, structure narrative, rythme, rétention, engagement. Téléchargeable en MD.', NULL, NULL, NULL, false, NULL),
+('clone_overview', 'Comment fonctionne le clonage', 'Le clonage analyse la vidéo source avec Gemini, extrait les frames clés, génère de nouveaux clips via IA, puis assemble le tout en une vidéo finale.', NULL, NULL, NULL, false, NULL),
+('clone_faithful', 'Clone Fidèle', 'Reproduit la vidéo quasi à l''identique. Seule modification : la langue.', NULL, NULL, NULL, false, NULL),
+('clone_intelligent', 'Clone Intelligent', 'Même structure, votre style. Décrivez ce que vous voulez.', NULL, NULL, NULL, false, NULL),
+('clone_brand', 'Adaptation Marque', 'Même mécanique virale, au service de votre marque.', NULL, NULL, NULL, false, NULL),
+('clone_audio', 'Audio de la vidéo', 'Cochez pour conserver la musique/voix de la vidéo source. Recommandé quand la musique EST la trend.', NULL, NULL, NULL, false, NULL),
+('clone_model', 'Choix du modèle IA', 'Seedance 1.5 Pro ($0.10/clip) pour le meilleur rapport qualité/prix. Kling 3.0 ($0.60) pour la cohérence premium. Seedance 2.0 ($1.03) pour l''ultra qualité avec 9 images de référence.', NULL, NULL, NULL, false, NULL),
+('tip_manual_publish', 'Publier votre vidéo sur TikTok', 'Comment publier manuellement votre vidéo clonée sur TikTok en attendant la publication automatique.', NULL, NULL, NULL, false, NULL),
+('onboarding_ready', 'C''est prêt — Premiers pas', 'Votre application est installée. Découvrez par où commencer et comment naviguer.', NULL, NULL, NULL, false, NULL)
+ON CONFLICT (section_id) DO NOTHING;
 
 
 -- ============================================================================

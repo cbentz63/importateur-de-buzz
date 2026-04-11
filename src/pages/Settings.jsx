@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { RefreshCw, ExternalLink, RotateCcw, Check, Loader2, XCircle, Eye, EyeOff, Bug, Sparkles, Cloud, Video, Clapperboard, Upload, Brain } from 'lucide-react'
+import { RefreshCw, ExternalLink, RotateCcw, Check, Loader2, XCircle, Eye, EyeOff, Bug, Sparkles, Cloud, Video, Clapperboard } from 'lucide-react'
 import { clearSupabaseCredentials } from '../lib/supabase'
 import HelpButton from '../components/HelpButton'
 import { KEY_DEFINITIONS, getApiKeys, saveApiKeys } from '../utils/api-keys'
@@ -41,15 +41,11 @@ const SERVICES = [
   { id: 'kie', name: 'KIE.ai', description: 'Génération vidéo IA', icon: Video, lsKey: 'kie_key', placeholder: 'kie_...', sectionId: 'onboarding_kie', group: 'clone', testable: true },
   { id: 'cloudinary', name: 'Cloudinary', description: 'Stockage médias', icon: Cloud, lsKey: 'cloudinary_cloud_name', sectionId: 'onboarding_cloudinary', group: 'clone', multiField: true },
   { id: 'fal', name: 'Fal.ai', description: 'Montage vidéo', icon: Clapperboard, lsKey: 'fal_key', placeholder: 'fal_...', sectionId: 'onboarding_fal', group: 'clone' },
-  { id: 'uploadpost', name: 'UploadPost', description: 'Publication TikTok', icon: Upload, lsKey: 'uploadpost_key', placeholder: 'up_...', sectionId: 'onboarding_uploadpost', group: 'publish' },
-  { id: 'openrouter', name: 'OpenRouter', description: 'IA avancée', icon: Brain, lsKey: 'openrouter_key', placeholder: 'sk-or-...', sectionId: 'onboarding_openrouter', group: 'optional', testable: true, optional: true },
 ]
 
 const GROUPS = [
   { id: 'detect', emoji: '🔍', label: 'DÉTECTER LES TENDANCES', sub: 'Requis pour le Radar' },
   { id: 'clone', emoji: '🎬', label: 'RECRÉER LES VIDÉOS', sub: 'Requis pour la recréation' },
-  { id: 'publish', emoji: '📱', label: 'PUBLIER', sub: 'Requis pour la publication' },
-  { id: 'optional', emoji: '⚡', label: 'OPTIONNEL', sub: '' },
 ]
 
 async function testKey(serviceId, key) {
@@ -62,7 +58,6 @@ async function testKey(serviceId, key) {
         const d = await r.json().catch(() => ({}))
         return d.code == 200
       }
-      case 'openrouter': return (await fetch('https://openrouter.ai/api/v1/models', { headers: { Authorization: `Bearer ${key}` } })).ok
       default: return true
     }
   } catch { return false }
@@ -464,7 +459,8 @@ function RecreationKeysSection() {
                   )}
                 </div>
                 {/* Icône statut test */}
-                {result === 'ok' && <Check size={16} className="text-green-600 shrink-0" />}
+                {(result === 'ok' || result === 'format ok') && <Check size={16} className="text-green-600 shrink-0" />}
+                {result === 'format ok' && <span className="text-[10px] text-on-surface-variant/50 font-body">format ok</span>}
                 {result === 'error' && <XCircle size={16} className="text-red-500 shrink-0" />}
               </div>
             </div>
