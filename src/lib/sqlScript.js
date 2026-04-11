@@ -262,6 +262,7 @@ CREATE TABLE IF NOT EXISTS video_analyses (
   tiktok_video_id text,
   account_name text,
   video_metadata jsonb,
+  video_download_url text,
   analysis jsonb,
   cloning jsonb,
   summary text,
@@ -274,7 +275,31 @@ CREATE INDEX IF NOT EXISTS idx_video_analyses_url ON video_analyses(tiktok_url);
 CREATE INDEX IF NOT EXISTS idx_video_analyses_created ON video_analyses(created_at DESC);
 CREATE TRIGGER tr_video_analyses_updated BEFORE UPDATE ON video_analyses
   FOR EACH ROW EXECUTE FUNCTION update_updated_at();
--- FIN DU SCRIPT — 9 tables, 13 index
+
+-- Table recreation jobs (suivi async du pipeline de recréation)
+CREATE TABLE IF NOT EXISTS recreation_jobs (
+  id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+  video_analysis_id uuid REFERENCES video_analyses(id) ON DELETE CASCADE,
+  mode text NOT NULL CHECK (mode IN ('faithful', 'smart', 'brand')),
+  model text NOT NULL,
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'validating', 'extracting', 'generating', 'assembling', 'done', 'error')),
+  progress_data jsonb DEFAULT '{"steps":[]}',
+  brand_brief jsonb,
+  brand_proposal_chosen jsonb,
+  clips_requested jsonb NOT NULL DEFAULT '[]',
+  frames_urls jsonb DEFAULT '[]',
+  clips_urls jsonb DEFAULT '[]',
+  final_video_url text,
+  asset_zero_url text,
+  source_audio_tag text,
+  error_message text,
+  created_at timestamptz DEFAULT now(),
+  updated_at timestamptz DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_recreation_jobs_analysis ON recreation_jobs(video_analysis_id);
+CREATE TRIGGER tr_recreation_jobs_updated BEFORE UPDATE ON recreation_jobs
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
+-- FIN DU SCRIPT — 10 tables, 14 index
 `;
 
 // Script de migration pour bases existantes (ajoute les nouvelles colonnes + URLs affiliation)
