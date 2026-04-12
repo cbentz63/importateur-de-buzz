@@ -495,7 +495,8 @@ export default function Analysis() {
 
       {analyzing && <AnalysisStepper step={step} />}
 
-      {error && !analyzing && (
+      {/* Bandeau ROUGE — seulement si l'analyse est totalement absente */}
+      {error && !analyzing && !analysis && (
         <div className="bg-rp-danger/10 border border-rp-danger/20 rounded-xl p-5 mb-6 flex items-start gap-3">
           <XCircle size={18} className="text-rp-danger shrink-0 mt-0.5" />
           <div>
@@ -514,6 +515,19 @@ export default function Analysis() {
                 </button>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bandeau JAUNE — analyse OK mais prompts de clonage manquants */}
+      {analysis && !cloning && !analyzing && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-6 flex items-start gap-3">
+          <span className="text-amber-500 shrink-0 mt-0.5 text-lg">⚠️</span>
+          <div>
+            <p className="text-sm text-amber-800 font-rp font-medium">L'analyse est complète mais les prompts de recréation n'ont pas pu être générés.</p>
+            <button onClick={() => startAnalysis(true)} className="mt-1 text-xs text-rp-accent font-rp font-medium hover:underline">
+              Relancer l'analyse pour les obtenir
+            </button>
           </div>
         </div>
       )}
