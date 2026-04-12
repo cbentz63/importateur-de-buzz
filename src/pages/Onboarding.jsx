@@ -30,10 +30,11 @@ async function testServiceKey(serviceId, key) {
         return res.ok
       }
       case 'kie': {
-        const res = await fetch('https://api.kie.ai/api/v1/user/credits', {
+        const res = await fetch('https://api.kie.ai/api/v1/chat/credit', {
           headers: { 'Authorization': `Bearer ${key}` },
         })
-        return res.ok
+        const d = await res.json().catch(() => ({}))
+        return d.code == 200
       }
       default:
         return true // Non testable → considéré OK
