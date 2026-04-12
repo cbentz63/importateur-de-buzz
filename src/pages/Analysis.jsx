@@ -350,6 +350,8 @@ export default function Analysis() {
   const [modelVariants, setModelVariants] = useState(null)
   const [summary, setSummary] = useState(null)
   const [error, setError] = useState('')
+  const [errorCode, setErrorCode] = useState(null)
+  const [retryCountdown, setRetryCountdown] = useState(0)
   const [activeTab, setActiveTab] = useState('autopsy')
   const [isCached, setIsCached] = useState(false)
   const [cachedAt, setCachedAt] = useState(null)
@@ -363,10 +365,23 @@ export default function Analysis() {
   const startAnalysis = async (forceRefresh = false) => {
     const tiktokUrl = video.videoUrl || video.raw?.webVideoUrl
     if (!tiktokUrl) { setError('URL TikTok introuvable.'); return }
-    setAnalyzing(true); setError(''); setIsCached(false); setCachedAt(null)
+    setAnalyzing(true); setError(''); setErrorCode(null); setRetryCountdown(0); setIsCached(false); setCachedAt(null)
     const videoInfoPayload = { account: video.account, views: video.views, likes: video.likes, shares: video.shares, saves: video.saves, score: video.score, coverUrl: video.thumbnail, webVideoUrl: tiktokUrl }
     const result = await runAnalysisPipeline(tiktokUrl, videoInfoPayload, { onStep: (s) => setStep(s), forceRefresh })
-    if (result.error) setError(result.error)
+    if (result.error) {
+      setError(result.error)
+      setErrorCode(result.errorCode || null)
+      // Si rate limit, lancer un countdown de 60s
+      if (result.errorCode === 'RATE_LIMIT') {
+        setRetryCountdown(60)
+        const timer = setInterval(() => {
+          setRetryCountdown(prev => {
+            if (prev <= 1) { clearInterval(timer); return 0 }
+            return prev - 1
+          })
+        }, 1000)
+      }
+    }
     if (result.analysis) {
       const normalized = normalizeAnalysis(result.analysis)
       console.log('[Analysis] Données normalisées, clés:', Object.keys(normalized))
@@ -485,7 +500,20 @@ export default function Analysis() {
           <XCircle size={18} className="text-rp-danger shrink-0 mt-0.5" />
           <div>
             <p className="text-sm text-rp-danger font-rp font-medium">{error}</p>
-            <button onClick={startAnalysis} className="mt-2 text-xs text-rp-accent font-rp font-medium hover:underline">Réessayer l'analyse</button>
+            <div className="mt-2 flex items-center gap-3">
+              {errorCode === 'RATE_LIMIT' && retryCountdown > 0 ? (
+                <span className="text-xs text-rp-muted font-rp">Réessayer dans {retryCountdown}s...</span>
+              ) : (
+                <button onClick={() => startAnalysis()} className="text-xs text-rp-accent font-rp font-medium hover:underline">
+                  Réessayer l'analyse
+                </button>
+              )}
+              {errorCode === 'INVALID_KEY' && (
+                <button onClick={() => navigate('/settings')} className="text-xs text-rp-accent font-rp font-medium hover:underline">
+                  Aller dans les Paramètres
+                </button>
+              )}
+            </div>
           </div>
         </div>
       )}

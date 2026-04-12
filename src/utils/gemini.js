@@ -170,7 +170,13 @@ export async function runAnalysisPipeline(tiktokUrl, videoInfo, { onStep, forceR
       const errorMsg = data.error || `Erreur serveur ${res.status}`
       const details = data.details ? `\n${data.details}` : ''
       const step = data.step !== undefined ? ` (étape ${data.step})` : ''
-      return { analysis: data.analysis || null, cloning: data.cloning || null, summary: data.summary || null, error: `${errorMsg}${step}${details}` }
+      return {
+        analysis: data.analysis || null,
+        cloning: data.cloning || null,
+        summary: data.summary || null,
+        error: `${errorMsg}${step}${details}`,
+        errorCode: data.code || null,
+      }
     }
 
     // ─── PHASE C : Frontend — Adaptation modèles + sauvegarde ───

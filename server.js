@@ -278,6 +278,22 @@ function buildKiePayload(model, prompt, frameUrl, durationSec, generateAudio = f
   }
 }
 
+// ─── Helper : messages d'erreur explicites pour Gemini ───
+function classifyGeminiError(errDetails) {
+  const s = typeof errDetails === 'string' ? errDetails : JSON.stringify(errDetails || '')
+  const lower = s.toLowerCase()
+  if (/quota|rate.?limit|429|resource.?exhaust/i.test(lower)) {
+    return { error: 'Limite de requêtes Gemini atteinte (5/minute sur le plan gratuit). Attendez 1-2 minutes et réessayez.', code: 'RATE_LIMIT' }
+  }
+  if (/api.?key|invalid|401|403|permission|authenticat/i.test(lower)) {
+    return { error: 'Clé Gemini invalide ou expirée. Vérifiez votre clé dans les Paramètres.', code: 'INVALID_KEY' }
+  }
+  if (/timeout|econnreset|enotfound|network|socket hang up/i.test(lower)) {
+    return { error: 'Le serveur Gemini ne répond pas. Réessayez dans quelques instants.', code: 'TIMEOUT' }
+  }
+  return { error: 'Erreur d\'analyse. Réessayez. Si le problème persiste, vérifiez vos clés API dans les Paramètres.', code: 'UNKNOWN', details: s.slice(0, 300) }
+}
+
 // ─── Route POST /api/analyze ───
 app.post('/api/analyze', async (req, res) => {
   const { videoDownloadUrl, geminiApiKey, videoInfo } = req.body
@@ -332,7 +348,8 @@ app.post('/api/analyze', async (req, res) => {
     if (!fileUri) return res.json({ error: 'Pas de file URI.', step: 2 })
     console.log('=== Upload OK ===', { fileUri, fileName })
   } catch (err) {
-    return res.json({ error: 'Erreur upload.', details: err.message, step: 2 })
+    const classified = classifyGeminiError(err.message)
+    return res.json({ ...classified, step: 2 })
   }
 
   // ─── ÉTAPE 3 : Polling file status ───
@@ -450,9 +467,11 @@ app.post('/api/analyze', async (req, res) => {
     if (r5.status === 'rejected') { errors.call5 = r5.reason.message; console.error('=== Appel 5 ÉCHOUÉ ===', r5.reason.message) }
   }
 
-  // Si aucun appel n'a réussi → erreur
+  // Si aucun appel n'a réussi → erreur explicite
   if (!call1Result && !call2Result && !call3Result) {
-    return res.json({ error: 'Tous les appels d\'analyse ont échoué.', details: JSON.stringify(errors), step: 4 })
+    const firstErr = errors.call1 || errors.call2 || errors.call3 || errors.call5 || ''
+    const classified = classifyGeminiError(firstErr)
+    return res.json({ ...classified, step: 4 })
   }
 
   // Merger les résultats 1-3 en un seul objet analysis
