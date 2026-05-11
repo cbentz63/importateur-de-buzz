@@ -70,3 +70,11 @@ export function checkMissingKeys() {
     .map(def => ({ key: def.keyName, label: def.label, helpUrl: def.helpUrl }))
   return { valid: missing.length === 0, missing }
 }
+
+export function saveToEnv(envKey, value) {
+  fetch('/api/save-env', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ key: envKey, value })
+  }).catch(() => {})
+}

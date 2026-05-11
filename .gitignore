@@ -3,3 +3,5 @@ dist
 .env
 .env.local
 *.local
+diff-complet.txt
+docs/screenshots/

@@ -2,6 +2,9 @@
  * Service API Apify — Scraping TikTok
  */
 
+// Mettre à `true` pour revenir au downloader précédent en cas de pépin sur le nouvel actor.
+const USE_LEGACY_DOWNLOADER = false
+
 const APIFY_BASE = 'https://api.apify.com/v2'
 
 export function getApifyToken() {
@@ -179,18 +182,34 @@ export async function getDataset(datasetId) {
 }
 
 /**
- * Lance le TikTok Video Downloader (dltik/tiktok-video-downloader) en mode async.
+ * Lance le TikTok Video Downloader en mode async.
+ * Actor actif : apihours/tiktok-video-downloader (flag USE_LEGACY_DOWNLOADER pour rollback).
  * Retourne { runId, error }
  */
 export async function runVideoDownloader(tiktokUrl) {
   const token = getApifyToken()
   if (!token) return { runId: null, error: 'Token Apify non configuré.' }
 
-  try {
-    const body = { url: tiktokUrl, output: 'mp4' }
-    console.log('=== BODY APIFY DOWNLOAD ===', JSON.stringify(body, null, 2))
+  // Rejeter les short links vm.tiktok.com (non supportés par le nouvel actor)
+  if (/^https?:\/\/vm\.tiktok\.com\//i.test(tiktokUrl)) {
+    return {
+      runId: null,
+      error: 'Les liens raccourcis vm.tiktok.com ne sont pas supportés. Utilise l\'URL complète (www.tiktok.com/@user/video/...).',
+    }
+  }
 
-    const res = await fetch(`${APIFY_BASE}/acts/dltik~tiktok-video-downloader/runs?token=${token}`, {
+  const actorSlug = USE_LEGACY_DOWNLOADER
+    ? 'dltik~tiktok-video-downloader'
+    : 'apihours~tiktok-video-downloader'
+
+  const body = USE_LEGACY_DOWNLOADER
+    ? { url: tiktokUrl, output: 'mp4' }
+    : { url: tiktokUrl }
+
+  try {
+    console.log(`=== BODY APIFY DOWNLOAD (${actorSlug}) ===`, JSON.stringify(body, null, 2))
+
+    const res = await fetch(`${APIFY_BASE}/acts/${actorSlug}/runs?token=${token}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),

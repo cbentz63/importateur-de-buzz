@@ -3,7 +3,9 @@ import { useNavigate } from 'react-router-dom'
 import { RefreshCw, ExternalLink, RotateCcw, Check, Loader2, XCircle, Eye, EyeOff, Bug, Sparkles, Cloud, Video, Clapperboard } from 'lucide-react'
 import { clearSupabaseCredentials } from '../lib/supabase'
 import HelpButton from '../components/HelpButton'
-import { KEY_DEFINITIONS, getApiKeys, saveApiKeys } from '../utils/api-keys'
+import { KEY_DEFINITIONS, getApiKeys, saveApiKeys, saveToEnv } from '../utils/api-keys'
+
+const LS_TO_ENV = { apify_token: 'APIFY_TOKEN', gemini_key: 'GEMINI_KEY', kie_key: 'KIE_KEY', cloudinary_cloud_name: 'CLOUDINARY_CLOUD_NAME', cloudinary_api_key: 'CLOUDINARY_API_KEY', cloudinary_api_secret: 'CLOUDINARY_API_SECRET', fal_key: 'FAL_KEY' }
 
 const COUNTRIES = [
   { code: 'FR', label: 'France' },
@@ -121,6 +123,9 @@ export default function Settings() {
       localStorage.setItem('cloudinary_cloud_name', cloudName.trim())
       localStorage.setItem('cloudinary_api_key', cloudKey.trim())
       localStorage.setItem('cloudinary_api_secret', cloudSecret.trim())
+      saveToEnv('CLOUDINARY_CLOUD_NAME', cloudName.trim())
+      saveToEnv('CLOUDINARY_API_KEY', cloudKey.trim())
+      saveToEnv('CLOUDINARY_API_SECRET', cloudSecret.trim())
       setStatuses(prev => ({ ...prev, cloudinary: 'saved' }))
       setEditing(null)
       return
@@ -132,6 +137,7 @@ export default function Settings() {
       const ok = await testKey(service.id, val)
       if (ok) {
         localStorage.setItem(service.lsKey, val)
+        if (LS_TO_ENV[service.lsKey]) saveToEnv(LS_TO_ENV[service.lsKey], val)
         setStatuses(prev => ({ ...prev, [service.id]: 'connected' }))
         setEditing(null)
         setTempValue('')
@@ -140,6 +146,7 @@ export default function Settings() {
       }
     } else {
       localStorage.setItem(service.lsKey, val)
+      if (LS_TO_ENV[service.lsKey]) saveToEnv(LS_TO_ENV[service.lsKey], val)
       setStatuses(prev => ({ ...prev, [service.id]: 'saved' }))
       setEditing(null)
       setTempValue('')

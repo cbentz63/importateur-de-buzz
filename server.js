@@ -1,6 +1,6 @@
 import express from 'express'
 import cors from 'cors'
-import { readFileSync } from 'fs'
+import { readFileSync, writeFileSync } from 'fs'
 import { join, dirname } from 'path'
 import { fileURLToPath } from 'url'
 
@@ -278,6 +278,22 @@ function buildKiePayload(model, prompt, frameUrl, durationSec, generateAudio = f
   }
 }
 
+// ─── Helper : messages d'erreur explicites pour Gemini ───
+function classifyGeminiError(errDetails) {
+  const s = typeof errDetails === 'string' ? errDetails : JSON.stringify(errDetails || '')
+  const lower = s.toLowerCase()
+  if (/quota|rate.?limit|429|resource.?exhaust/i.test(lower)) {
+    return { error: 'Limite de requêtes Gemini atteinte (5/minute sur le plan gratuit). Attendez 1-2 minutes et réessayez.', code: 'RATE_LIMIT' }
+  }
+  if (/api.?key|invalid|401|403|permission|authenticat/i.test(lower)) {
+    return { error: 'Clé Gemini invalide ou expirée. Vérifiez votre clé dans les Paramètres.', code: 'INVALID_KEY' }
+  }
+  if (/timeout|econnreset|enotfound|network|socket hang up/i.test(lower)) {
+    return { error: 'Le serveur Gemini ne répond pas. Réessayez dans quelques instants.', code: 'TIMEOUT' }
+  }
+  return { error: 'Erreur d\'analyse. Réessayez. Si le problème persiste, vérifiez vos clés API dans les Paramètres.', code: 'UNKNOWN', details: s.slice(0, 300) }
+}
+
 // ─── Route POST /api/analyze ───
 app.post('/api/analyze', async (req, res) => {
   const { videoDownloadUrl, geminiApiKey, videoInfo } = req.body
@@ -332,7 +348,8 @@ app.post('/api/analyze', async (req, res) => {
     if (!fileUri) return res.json({ error: 'Pas de file URI.', step: 2 })
     console.log('=== Upload OK ===', { fileUri, fileName })
   } catch (err) {
-    return res.json({ error: 'Erreur upload.', details: err.message, step: 2 })
+    const classified = classifyGeminiError(err.message)
+    return res.json({ ...classified, step: 2 })
   }
 
   // ─── ÉTAPE 3 : Polling file status ───
@@ -450,9 +467,11 @@ app.post('/api/analyze', async (req, res) => {
     if (r5.status === 'rejected') { errors.call5 = r5.reason.message; console.error('=== Appel 5 ÉCHOUÉ ===', r5.reason.message) }
   }
 
-  // Si aucun appel n'a réussi → erreur
+  // Si aucun appel n'a réussi → erreur explicite
   if (!call1Result && !call2Result && !call3Result) {
-    return res.json({ error: 'Tous les appels d\'analyse ont échoué.', details: JSON.stringify(errors), step: 4 })
+    const firstErr = errors.call1 || errors.call2 || errors.call3 || errors.call5 || ''
+    const classified = classifyGeminiError(firstErr)
+    return res.json({ ...classified, step: 4 })
   }
 
   // Merger les résultats 1-3 en un seul objet analysis
@@ -607,8 +626,16 @@ app.post('/api/recreate', async (req, res) => {
   }).select().single()
 
   if (insertErr || !job) {
-    console.error('[Recreate] Erreur création job:', insertErr?.message)
-    return res.status(500).json({ error: 'Impossible de créer le job de recréation.' })
+    const msg = insertErr?.message || 'Inconnue'
+    console.error('[Recreate] Erreur création job:', msg, insertErr)
+    // Détection du schéma mal typé (colonnes integer au lieu de jsonb)
+    if (/integer|type mismatch|invalid input syntax/i.test(msg)) {
+      return res.status(500).json({
+        error: 'Schéma Supabase incompatible. Exécutez le script docs/migration-fix-recreation-jobs.sql dans le SQL Editor Supabase.',
+        details: msg,
+      })
+    }
+    return res.status(500).json({ error: 'Impossible de créer le job de recréation.', details: msg })
   }
 
   const jobId = job.id
@@ -1756,6 +1783,37 @@ app.post('/api/brand-proposals', async (req, res) => {
     console.error('[Brand] Erreur:', err.message)
     res.status(500).json({ error: err.message })
   }
+})
+
+// ─── Persistance .env (workaround Replit qui vide localStorage entre redémarrages) ───
+const ENV_KEYS = ['SUPABASE_URL', 'SUPABASE_ANON_KEY', 'APIFY_TOKEN', 'GEMINI_KEY', 'KIE_KEY', 'CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET', 'FAL_KEY']
+const envPath = join(__dirname, '.env')
+
+app.post('/api/save-env', (req, res) => {
+  const { key, value } = req.body || {}
+  if (!ENV_KEYS.includes(key)) return res.status(400).json({ error: 'Invalid key' })
+  let lines = []
+  try { lines = readFileSync(envPath, 'utf8').split('\n').filter(l => l.trim()) } catch { /* fichier inexistant */ }
+  lines = lines.filter(l => !l.startsWith(key + '='))
+  lines.push(key + '=' + value)
+  writeFileSync(envPath, lines.join('\n') + '\n')
+  res.json({ success: true })
+})
+
+app.get('/api/load-env', (_req, res) => {
+  const result = {}
+  try {
+    const lines = readFileSync(envPath, 'utf8').split('\n')
+    for (const line of lines) {
+      const idx = line.indexOf('=')
+      if (idx > 0) {
+        const k = line.substring(0, idx).trim()
+        const v = line.substring(idx + 1).trim()
+        if (ENV_KEYS.includes(k)) result[k] = v
+      }
+    }
+  } catch { /* fichier inexistant */ }
+  res.json(result)
 })
 
 // ─── Error handler global ───

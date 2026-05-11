@@ -1,6 +1,6 @@
-# AUDIT COMPLET — Importateur de Buzz v1.0
+# AUDIT COMPLET — Importateur de Buzz v1.1
 
-**Date :** 9 avril 2026  
+**Date :** 11 mai 2026 (mis à jour)  
 **Projet :** NANAKIA — Importateur de Buzz  
 **Stack :** React 18 + Tailwind CSS + Node.js/Express + Supabase + Vite  
 
@@ -10,7 +10,7 @@
 
 ```
 idb-setup/
-├── server.js                          # Backend Express (1700+ lignes)
+├── server.js                          # Backend Express (~1830 lignes)
 ├── package.json                       # Dépendances & scripts npm
 ├── vite.config.js                     # Config Vite (proxy /api → :3001)
 ├── tailwind.config.js                 # Design system tokens (rp-*, font-rp)
@@ -18,10 +18,11 @@ idb-setup/
 ├── index.html                         # Point d'entrée HTML
 ├── .env.example                       # Variables d'environnement modèle
 ├── CLAUDE.md                          # Instructions Claude Code
+├── AUDIT-IDB.md                       # Ce fichier — audit technique complet
 │
 ├── src/
 │   ├── main.jsx                       # Point d'entrée React (StrictMode)
-│   ├── App.jsx                        # Router (9 routes)
+│   ├── App.jsx                        # Router (10 routes, incl. /restore)
 │   ├── index.css                      # CSS variables + animations Tailwind
 │   │
 │   ├── pages/
@@ -34,6 +35,7 @@ idb-setup/
 │   │   ├── CloneProgress.jsx          # Suivi pipeline (polling)
 │   │   ├── CloneResult.jsx            # Résultat final
 │   │   ├── Settings.jsx               # Gestion clés API
+│   │   ├── Restore.jsx                # Restauration clés depuis .env (Replit)
 │   │   └── Publication.jsx            # Publication TikTok (non câblé)
 │   │
 │   ├── components/
@@ -89,6 +91,7 @@ idb-setup/
 │
 ├── docs/
 │   ├── setup-database.sql             # Script SQL complet (10 tables)
+│   ├── migration-fix-recreation-jobs.sql # Migration idempotente (fix types colonnes)
 │   ├── DESIGN.md                      # Design system "Kinetic Curator"
 │   ├── IDB_MEGA_PROMPT_CLAUDE_CODE.md # Spec complète 15 écrans
 │   ├── sprint3-recreate-pipeline.md   # Spec pipeline recréation
@@ -109,15 +112,16 @@ idb-setup/
 
 | Fichier | Rôle | Statut | Lignes |
 |---------|------|--------|--------|
-| Onboarding.jsx | Wizard 4 étapes (Welcome → Supabase → API Keys → Ready) | **Fonctionnel** | ~750 |
+| Onboarding.jsx | Wizard 4 étapes (Welcome → Supabase → API Keys → Ready) | **Fonctionnel** — HelpButton retiré, bulk save .env au clic final, lien /restore sur écran Welcome | ~766 |
 | Hub.jsx | Page communauté (liens tutos, Discord, WhatsApp, affiliation) | **Minimal** — contenu statique | ~120 |
 | Radar.jsx | 3 onglets trend (Hashtags/Mots-clés/Import URL) + Sound Radar + cache | **Fonctionnel** | ~1300 |
 | Videos.jsx | 2 onglets (Vidéos Trend depuis Radar + Mes analyses depuis Supabase) | **Fonctionnel** | ~590 |
-| Analysis.jsx | Rapport Gemini 3 onglets (Autopsie/Technique/Prompts) + export MD | **Fonctionnel** | ~710 |
+| Analysis.jsx | Rapport Gemini 3 onglets (Autopsie/Technique/Prompts) + export MD | **Fonctionnel** — erreurs classifiées (RATE_LIMIT/INVALID_KEY/TIMEOUT), bandeau rouge si pas d'analyse, bandeau jaune si cloning seul échoué, countdown 60s rate limit | ~756 |
 | Clone.jsx | Config recréation 3 modes (Fidèle/Intelligent/Marque) + brief marque | **Fonctionnel** | ~580 |
 | CloneProgress.jsx | Suivi pipeline par polling Supabase + stepper temps réel | **Fonctionnel** | ~290 |
 | CloneResult.jsx | Affichage résultat (vidéo + prompts + coût) | **Partiellement câblé** — route existe mais non navigué | ~190 |
-| Settings.jsx | Gestion 5 clés API + préférences pays/enrichissement | **Fonctionnel** | ~500 |
+| Settings.jsx | Gestion 5 clés API + préférences pays/enrichissement | **Fonctionnel** — saveToEnv() après chaque setItem pour persistance .env | ~501 |
+| Restore.jsx | Restauration clés depuis .env (Replit wake-up) | **Fonctionnel** — appelle /api/load-env, restaure localStorage, redirige vers /radar | ~130 |
 | Publication.jsx | UI publication TikTok (caption, programmation, tips) | **Non câblé** — route supprimée, fichier orphelin | ~240 |
 
 ### Composants (src/components/)
@@ -148,8 +152,8 @@ idb-setup/
 | Fichier | Rôle | APIs externes | Statut |
 |---------|------|---------------|--------|
 | apify.js | Scraping TikTok (trends, search, download) | `api.apify.com/v2/*` | **Fonctionnel** |
-| gemini.js | Pipeline analyse V4 (download → backend → save) | `/api/analyze` (local) | **Fonctionnel** |
-| api-keys.js | Gestion clés localStorage (legacy + unifié) | Aucun | **Fonctionnel** |
+| gemini.js | Pipeline analyse V4 (download → backend → save) | `/api/analyze` (local) | **Fonctionnel** — timer 45s (mode séquentiel), retourne errorCode |
+| api-keys.js | Gestion clés localStorage (legacy + unifié) + saveToEnv() | `/api/save-env` | **Fonctionnel** — helper fire-and-forget pour persistance .env |
 | cache.js | Cache scans localStorage avec âge | Aucun | **Fonctionnel** |
 | scoring.js | Priority Score (100pts) + Trend Score (100pts) | Aucun | **Fonctionnel** |
 | normalize-analysis.js | Normalisation V3↔V4 Gemini | Aucun | **Fonctionnel** |
@@ -158,12 +162,14 @@ idb-setup/
 
 | Endpoint | Méthode | Rôle | Statut |
 |----------|---------|------|--------|
-| `/api/analyze` | POST | Pipeline Gemini V4 : download MP4 → upload → 5 appels → autopsie | **Fonctionnel** |
+| `/api/analyze` | POST | Pipeline Gemini V4 : download MP4 → upload → 5 appels → autopsie | **Fonctionnel** — classifyGeminiError() pour codes erreur typés |
 | `/api/upload-brand-photo` | POST | Upload image Cloudinary (mode Marque) | **Fonctionnel** |
 | `/api/validate-keys` | POST | Validation clés KIE/Cloudinary/fal | **Fonctionnel** |
-| `/api/recreate` | POST | Crée un job + pipeline arrière-plan (8 étapes) | **Fonctionnel** |
+| `/api/recreate` | POST | Crée un job + pipeline arrière-plan (8 étapes) | **Fonctionnel** — détection schema mismatch améliorée |
 | `/api/recreate/status` | GET | Polling statut job depuis recreation_jobs | **Fonctionnel** |
 | `/api/brand-proposals` | POST | Génère 3 pistes créatives via Gemini | **Fonctionnel** |
+| `/api/save-env` | POST | Sauvegarde clé API dans .env (persistance Replit) | **Fonctionnel** — whitelist ENV_KEYS |
+| `/api/load-env` | GET | Charge toutes les clés .env → JSON (restauration Replit) | **Fonctionnel** |
 
 **Pipeline /api/recreate — 8 étapes :**
 1. Validation clés API (KIE, Cloudinary, fal)
@@ -232,7 +238,7 @@ idb-setup/
 |----------|-------|
 | `POST https://api.apify.com/v2/acts/clockworks~tiktok-trends-scraper/runs` | Scrape hashtags trending |
 | `POST https://api.apify.com/v2/acts/clockworks~tiktok-scraper/runs` | Scrape vidéos (hashtag/search) |
-| `POST https://api.apify.com/v2/acts/dltik~tiktok-video-downloader/runs` | Download vidéo MP4 |
+| `POST https://api.apify.com/v2/acts/apihours~tiktok-video-downloader/runs` | Download vidéo MP4 (input: `{url}`, output: `fileUrl`) |
 | `GET https://api.apify.com/v2/actor-runs/{runId}` | Poll statut run |
 | `GET https://api.apify.com/v2/datasets/{datasetId}/items` | Récupérer résultats |
 | `GET https://api.apify.com/v2/users/me` | Validation token + usage |
@@ -276,15 +282,28 @@ idb-setup/
 | Table | Rôle | Utilisée activement |
 |-------|------|---------------------|
 | `app_settings` | Config app (pays, enrichissement) | Oui |
-| `help_content` | Articles aide + Vimeo URLs | Oui |
+| `help_content` | Articles aide + 8 Vimeo URLs (onboarding, radar, analyse, clone) | Oui |
 | `trend_history` | Historique trends (sparklines) | Non utilisée directement |
 | `search_trends` | Jobs scraping trends Apify | Non utilisée directement |
 | `search_topics` | Jobs scraping recherche Apify | Non utilisée directement |
 | `trend_candidates` | Candidats trends détectés | Non utilisée directement |
 | `video_candidates` | Candidats vidéos scrapées | Non utilisée directement |
 | `selected_videos` | Vidéos sélectionnées (legacy) | Quasi inutilisée |
-| **`video_analyses`** | Analyses Gemini complètes | **Table principale** |
-| **`recreation_jobs`** | Jobs recréation (status + progress) | **Table principale** |
+| **`video_analyses`** | Analyses Gemini complètes + `video_download_url` (MP4 pour recréation) | **Table principale** — UNIQUE sur tiktok_url |
+| **`recreation_jobs`** | Jobs recréation (17 colonnes incl. brand_brief, asset_zero_url, source_audio_tag) | **Table principale** |
+
+**Migration** : `docs/migration-fix-recreation-jobs.sql` — script idempotent PL/pgSQL pour bases existantes (détecte colonnes en mauvais type INTEGER→JSONB, ajoute colonnes manquantes).
+
+---
+
+## 6B. Helpers internes server.js
+
+| Helper | Rôle |
+|--------|------|
+| `classifyGeminiError(errDetails)` | Classe les erreurs Gemini en 4 codes : `RATE_LIMIT`, `INVALID_KEY`, `TIMEOUT`, `UNKNOWN`. Retourne `{error, code, details?}` |
+| `GeminiQuotaError` (classe) | Exception avec `retryAfterSec` parsé depuis les headers 429 |
+| `runSequential()` | Fallback quand `Promise.all` échoue (rate limit free tier) — 15s entre chaque appel |
+| `ENV_KEYS` (whitelist) | Liste des 9 clés autorisées pour `/api/save-env` : `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `APIFY_TOKEN`, `GEMINI_KEY`, `KIE_KEY`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `FAL_KEY` |
 
 ---
 
@@ -303,8 +322,21 @@ idb-setup/
 | `docs/validate-keys.js` | Copie de documentation |
 | `prompts/gemini-v3-*` | Prompts V3 archivés (remplacés par V4) |
 
+### Mai 2026 — Swap downloader
+L'ancien actor `dltik~tiktok-video-downloader` retournait des datasets vides trop fréquemment. Remplacé par `apihours~tiktok-video-downloader` (ID `zz22pdGA1LAyck4h6`). Feature flag `USE_LEGACY_DOWNLOADER` dans `src/utils/apify.js` pour rollback rapide. Note : les short links `vm.tiktok.com` ne sont pas supportés par le nouvel actor (rejetés côté front avec message explicite).
+
 ### .env.example obsolète
 Le fichier `.env.example` référence `VITE_UPLOADPOST_API_KEY` et `VITE_OPENROUTER_API_KEY` — ces services ont été supprimés.
+
+### Bugs corrigés (mai 2026)
+| Bug | Fix |
+|-----|-----|
+| KIE.ai test 404 sur `/user/credits` | Corrigé → `/chat/credit` avec `body.code==200` |
+| Bandeau erreur rouge + analyse visible en même temps | Rouge seulement si pas d'analyse, jaune si cloning seul échoué |
+| Timer progress 30s trop rapide en mode séquentiel | Passé à 45s |
+| HelpButton dans onboarding (pas de Supabase) | Retiré des étapes 2 et 3 |
+| saveToEnv individuel causait boucle navigation | Remplacé par bulk save au clic final "Lancer le Radar" |
+| Colonnes recreation_jobs en INTEGER au lieu de JSONB | Migration script + message d'erreur amélioré |
 
 ### Tables Supabase sous-utilisées
 Les tables `trend_history`, `search_trends`, `search_topics`, `trend_candidates`, `video_candidates`, `selected_videos` sont dans le schéma mais pas directement utilisées par le code actuel (le Radar utilise Apify + localStorage cache, pas ces tables).
@@ -322,6 +354,9 @@ Les tables `trend_history`, `search_trends`, `search_topics`, `trend_candidates`
 | **P3 Clone — Marque** | **100% fonctionnel** | Brief marque → 3 pistes → Asset Zéro → substitution → génération |
 | **P3 Pipeline complet** | **100% fonctionnel** | Validation → frames → traduction → Asset Zéro → génération → Quality Gate → chaînage → assemblage → audio mix → Cloudinary |
 | **P4 Publication** | **Non implémenté** | Route supprimée, fichier orphelin |
-| **Onboarding** | **100% fonctionnel** | 4 étapes, SQL copy, test connexion |
-| **Settings** | **100% fonctionnel** | 5 services, test clés, préférences |
+| **Onboarding** | **100% fonctionnel** | 4 étapes, SQL copy, test connexion, bulk save .env au final, lien /restore |
+| **Settings** | **100% fonctionnel** | 5 services, test clés, préférences, saveToEnv auto |
+| **Restore** | **100% fonctionnel** | Page dédiée /restore — charge .env → localStorage → redirect /radar |
 | **Hub** | **Minimal** | Liens statiques, pas de contenu dynamique |
+| **Persistance Replit** | **100% fonctionnel** | /api/save-env + /api/load-env + /restore page — contourne le vidage localStorage au sleep Replit |
+| **Gestion erreurs Gemini** | **100% fonctionnel** | Classification (RATE_LIMIT/INVALID_KEY/TIMEOUT/UNKNOWN), countdown 60s, navigation Settings |

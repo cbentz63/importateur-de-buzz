@@ -2,7 +2,6 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Clock, ArrowLeft, CheckCircle2, XCircle, Loader2, Copy, Check, AlertTriangle, ExternalLink, Eye, EyeOff, HelpCircle, Bug, Sparkles, Cloud, Video, Clapperboard } from 'lucide-react'
 import { testSupabaseConnection, initSupabase } from '../lib/supabase'
-import HelpButton from '../components/HelpButton'
 import { SQL_INSTALL_SCRIPT } from '../lib/sqlScript'
 
 const API_SERVICES = [
@@ -31,10 +30,11 @@ async function testServiceKey(serviceId, key) {
         return res.ok
       }
       case 'kie': {
-        const res = await fetch('https://api.kie.ai/api/v1/user/credits', {
+        const res = await fetch('https://api.kie.ai/api/v1/chat/credit', {
           headers: { 'Authorization': `Bearer ${key}` },
         })
-        return res.ok
+        const d = await res.json().catch(() => ({}))
+        return d.code == 200
       }
       default:
         return true // Non testable → considéré OK
@@ -88,6 +88,11 @@ function StepWelcome({ onNext }) {
             Durée estimée : 10 minutes
           </span>
         </div>
+        <p style={{ marginTop: '16px', fontSize: '13px', color: '#666' }}>
+          <a href="/restore" style={{ color: '#E85D22', textDecoration: 'underline' }}>
+            Déjà configuré ? Restaurer ma session
+          </a>
+        </p>
       </div>
       <OnboardingFooter />
     </div>
@@ -182,16 +187,6 @@ function StepSupabase({ onNext, onBack }) {
           Créez un compte Supabase gratuit et collez vos identifiants ci-dessous
         </p>
 
-        {/* Pill aide */}
-        <div className="mt-4">
-          <HelpButton
-            sectionId="onboarding_supabase"
-            variant="pill"
-            pillLabel="Comment faire ?"
-            title="Connexion à Supabase"
-            description="Créez votre compte Supabase gratuit et récupérez votre URL de projet et votre clé anon."
-          />
-        </div>
 
         {/* Champs */}
         <div className="mt-6 space-y-4">
@@ -477,7 +472,6 @@ function StepApiKeys({ onNext, onBack }) {
             {getStatusLabel(service.id) && (
               <span className="text-[10px] font-body text-on-surface-variant/60">{getStatusLabel(service.id)}</span>
             )}
-            <HelpButton sectionId={service.sectionId} title={service.name} description={service.description} />
             {!isEditing && (
               <button
                 onClick={() => { setEditing(service.id); setTempValue(keys[service.id] === 'configured' ? '' : (keys[service.id] || '')) }}
@@ -687,7 +681,26 @@ function StepReady({ onBackToKeys }) {
 
         {/* CTA */}
         <button
-          onClick={() => navigate('/radar')}
+          onClick={() => {
+            // Sauvegarde bulk dans .env (fire-and-forget) — workaround Replit
+            try {
+              const keys = {
+                SUPABASE_URL: localStorage.getItem('supabase_url'),
+                SUPABASE_ANON_KEY: localStorage.getItem('supabase_anon_key'),
+                APIFY_TOKEN: localStorage.getItem('apify_token'),
+                GEMINI_KEY: localStorage.getItem('gemini_key'),
+                KIE_KEY: localStorage.getItem('kie_key'),
+                CLOUDINARY_CLOUD_NAME: localStorage.getItem('cloudinary_cloud_name'),
+                CLOUDINARY_API_KEY: localStorage.getItem('cloudinary_api_key'),
+                CLOUDINARY_API_SECRET: localStorage.getItem('cloudinary_api_secret'),
+                FAL_KEY: localStorage.getItem('fal_key'),
+              }
+              for (const [k, v] of Object.entries(keys)) {
+                if (v) fetch('/api/save-env', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: k, value: v }) }).catch(() => {})
+              }
+            } catch (e) {}
+            navigate('/radar')
+          }}
           className="mt-8 w-full bg-primary hover:bg-primary/90 text-on-primary font-body font-semibold text-sm px-6 py-3.5 rounded-lg transition-colors"
         >
           Lancer le Radar

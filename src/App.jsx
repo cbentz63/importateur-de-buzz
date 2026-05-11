@@ -8,6 +8,7 @@ import Settings from './pages/Settings'
 import Hub from './pages/Hub'
 import Analysis from './pages/Analysis'
 import CloneProgress from './pages/CloneProgress'
+import Restore from './pages/Restore'
 import { hasSupabaseCredentials } from './lib/supabase'
 
 function DefaultRedirect() {
@@ -23,6 +24,7 @@ function App() {
       <Routes>
         {/* Onboarding — plein écran, pas de sidebar */}
         <Route path="/onboarding" element={<Onboarding />} />
+        <Route path="/restore" element={<Restore />} />
 
         {/* App — avec sidebar */}
         <Route element={<Layout />}>
