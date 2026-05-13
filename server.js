@@ -12,6 +12,9 @@ app.use(express.json({ limit: '100mb' }))
 
 const GEMINI_BASE = 'https://generativelanguage.googleapis.com'
 
+// Dédup in-flight : empêche 2 analyses parallèles sur la même vidéo (StrictMode, double-clic, 2 tabs).
+const inflightAnalyses = new Set()
+
 // ─── Charger les prompts V4 ───
 const V4_CALL1 = readFileSync(join(__dirname, 'prompts/v4-call1-audio-hook.md'), 'utf-8')
 const V4_CALL2 = readFileSync(join(__dirname, 'prompts/v4-call2-visuals.md'), 'utf-8')
@@ -300,6 +303,19 @@ app.post('/api/analyze', async (req, res) => {
   if (!videoDownloadUrl || !geminiApiKey) {
     return res.status(400).json({ error: 'videoDownloadUrl et geminiApiKey requis.', step: 0 })
   }
+
+  // ─── Dédup in-flight (defense in depth contre double-fetch StrictMode / 2 tabs) ───
+  if (inflightAnalyses.has(videoDownloadUrl)) {
+    return res.status(202).json({
+      status: 'in_progress',
+      message: 'Une analyse de cette vidéo est déjà en cours, patience...',
+      code: 'IN_PROGRESS',
+    })
+  }
+  inflightAnalyses.add(videoDownloadUrl)
+  const cleanupInflight = () => inflightAnalyses.delete(videoDownloadUrl)
+  res.on('finish', cleanupInflight)
+  res.on('close', cleanupInflight)
 
   req.setTimeout(600000)
   res.setTimeout(600000)

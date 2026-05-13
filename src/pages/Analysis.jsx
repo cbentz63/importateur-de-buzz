@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { Download, Rocket, Eye, Loader2, CheckCircle2, XCircle, ChevronDown, ChevronRight, Copy, Check, Sparkles, ExternalLink } from 'lucide-react'
 import ScoreCircle from '../components/ScoreCircle'
@@ -356,18 +356,28 @@ export default function Analysis() {
   const [isCached, setIsCached] = useState(false)
   const [cachedAt, setCachedAt] = useState(null)
   const [analysisId, setAnalysisId] = useState(location.state?.analysisId || null)
+  const abortCtrlRef = useRef(null)
 
   useEffect(() => {
     if (!video?.videoUrl && !video?.raw?.webVideoUrl) return
     startAnalysis()
+    return () => {
+      abortCtrlRef.current?.abort()
+    }
   }, [])
 
   const startAnalysis = async (forceRefresh = false) => {
     const tiktokUrl = video.videoUrl || video.raw?.webVideoUrl
     if (!tiktokUrl) { setError('URL TikTok introuvable.'); return }
+    // Annuler toute requête précédente avant d'en lancer une nouvelle
+    abortCtrlRef.current?.abort()
+    abortCtrlRef.current = new AbortController()
+    const signal = abortCtrlRef.current.signal
     setAnalyzing(true); setError(''); setErrorCode(null); setRetryCountdown(0); setIsCached(false); setCachedAt(null)
     const videoInfoPayload = { account: video.account, views: video.views, likes: video.likes, shares: video.shares, saves: video.saves, score: video.score, coverUrl: video.thumbnail, webVideoUrl: tiktokUrl }
-    const result = await runAnalysisPipeline(tiktokUrl, videoInfoPayload, { onStep: (s) => setStep(s), forceRefresh })
+    const result = await runAnalysisPipeline(tiktokUrl, videoInfoPayload, { onStep: (s) => setStep(s), forceRefresh, signal })
+    // Si la requête a été annulée entre temps (composant démonté, nouveau startAnalysis), ne pas toucher au state
+    if (signal.aborted || result.aborted) return
     if (result.error) {
       setError(result.error)
       setErrorCode(result.errorCode || null)
@@ -486,7 +496,8 @@ export default function Analysis() {
           </p>
           <button
             onClick={() => startAnalysis(true)}
-            className="flex items-center gap-1.5 text-sm font-rp font-medium text-tertiary hover:text-tertiary/80 transition-colors"
+            disabled={analyzing}
+            className="flex items-center gap-1.5 text-sm font-rp font-medium text-tertiary hover:text-tertiary/80 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             🔄 Relancer l'analyse
           </button>
@@ -495,8 +506,19 @@ export default function Analysis() {
 
       {analyzing && <AnalysisStepper step={step} />}
 
-      {/* Bandeau ROUGE — seulement si l'analyse est totalement absente */}
-      {error && !analyzing && !analysis && (
+      {/* Bandeau BLEU — analyse déjà en cours côté backend (dédup in-flight) */}
+      {errorCode === 'IN_PROGRESS' && !analyzing && !analysis && (
+        <div className="bg-sky-500/10 border border-sky-500/20 rounded-xl p-5 mb-6 flex items-start gap-3">
+          <Loader2 size={18} className="text-sky-500 shrink-0 mt-0.5 animate-spin" />
+          <div>
+            <p className="text-sm text-sky-700 font-rp font-medium">Une analyse de cette vidéo est déjà en cours, patience...</p>
+            <p className="text-xs text-sky-700/70 font-rp mt-1">Recharge la page dans une minute pour voir le résultat.</p>
+          </div>
+        </div>
+      )}
+
+      {/* Bandeau ROUGE — seulement si l'analyse est totalement absente (et pas un IN_PROGRESS) */}
+      {error && !analyzing && !analysis && errorCode !== 'IN_PROGRESS' && (
         <div className="bg-rp-danger/10 border border-rp-danger/20 rounded-xl p-5 mb-6 flex items-start gap-3">
           <XCircle size={18} className="text-rp-danger shrink-0 mt-0.5" />
           <div>
@@ -505,7 +527,7 @@ export default function Analysis() {
               {errorCode === 'RATE_LIMIT' && retryCountdown > 0 ? (
                 <span className="text-xs text-rp-muted font-rp">Réessayer dans {retryCountdown}s...</span>
               ) : (
-                <button onClick={() => startAnalysis()} className="text-xs text-rp-accent font-rp font-medium hover:underline">
+                <button onClick={() => startAnalysis()} disabled={analyzing} className="text-xs text-rp-accent font-rp font-medium hover:underline disabled:opacity-50 disabled:cursor-not-allowed disabled:no-underline">
                   Réessayer l'analyse
                 </button>
               )}
@@ -525,7 +547,7 @@ export default function Analysis() {
           <span className="text-amber-500 shrink-0 mt-0.5 text-lg">⚠️</span>
           <div>
             <p className="text-sm text-amber-800 font-rp font-medium">L'analyse est complète mais les prompts de recréation n'ont pas pu être générés.</p>
-            <button onClick={() => startAnalysis(true)} className="mt-1 text-xs text-rp-accent font-rp font-medium hover:underline">
+            <button onClick={() => startAnalysis(true)} disabled={analyzing} className="mt-1 text-xs text-rp-accent font-rp font-medium hover:underline disabled:opacity-50 disabled:cursor-not-allowed disabled:no-underline">
               Relancer l'analyse pour les obtenir
             </button>
           </div>

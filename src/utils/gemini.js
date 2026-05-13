@@ -72,7 +72,7 @@ async function saveAnalysisToSupabase(tiktokUrl, videoInfo, analysis, cloning, s
  * @param {object} options
  * @param {boolean} options.forceRefresh — ignorer le cache et relancer l'analyse
  */
-export async function runAnalysisPipeline(tiktokUrl, videoInfo, { onStep, forceRefresh = false } = {}) {
+export async function runAnalysisPipeline(tiktokUrl, videoInfo, { onStep, forceRefresh = false, signal } = {}) {
   const geminiApiKey = getGeminiKey()
   if (!geminiApiKey) return { error: 'Clé API Gemini non configurée. Allez dans Settings.' }
 
@@ -156,6 +156,7 @@ export async function runAnalysisPipeline(tiktokUrl, videoInfo, { onStep, forceR
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ videoDownloadUrl, geminiApiKey, videoInfo }),
+      signal,
     })
 
     clearInterval(progressTimer)
@@ -163,7 +164,16 @@ export async function runAnalysisPipeline(tiktokUrl, videoInfo, { onStep, forceR
     const responseText = await res.text()
     let data
     try { data = JSON.parse(responseText) } catch {
+      // Réponse non-JSON : très probablement une page HTML d'erreur du proxy (502/504)
+      if (responseText.trim().startsWith('<')) {
+        return { error: 'Le serveur n\'a pas répondu correctement. Réessaie dans quelques secondes.', errorCode: 'PROXY_ERROR' }
+      }
       return { error: `Erreur serveur ${res.status}. Réponse : ${responseText.slice(0, 200)}` }
+    }
+
+    // HTTP 202 : analyse déjà en cours côté backend (dédup in-flight)
+    if (res.status === 202 && data.code === 'IN_PROGRESS') {
+      return { error: data.message || 'Analyse déjà en cours, patience...', errorCode: 'IN_PROGRESS' }
     }
 
     if (!res.ok || data.error) {
@@ -209,6 +219,10 @@ export async function runAnalysisPipeline(tiktokUrl, videoInfo, { onStep, forceR
     }
   } catch (err) {
     clearInterval(progressTimer)
+    // Abort par l'utilisateur (navigation, démontage, retry) — pas une vraie erreur
+    if (err.name === 'AbortError') {
+      return { error: null, aborted: true }
+    }
     if (err.message?.includes('Failed to fetch')) {
       return { error: 'Le serveur backend n\'est pas démarré. Lancez "npm run server" dans un terminal.' }
     }
