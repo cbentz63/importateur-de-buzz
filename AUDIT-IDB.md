@@ -360,3 +360,14 @@ Les tables `trend_history`, `search_trends`, `search_topics`, `trend_candidates`
 | **Hub** | **Minimal** | Liens statiques, pas de contenu dynamique |
 | **Persistance Replit** | **100% fonctionnel** | /api/save-env + /api/load-env + /restore page — contourne le vidage localStorage au sleep Replit |
 | **Gestion erreurs Gemini** | **100% fonctionnel** | Classification (RATE_LIMIT/INVALID_KEY/TIMEOUT/UNKNOWN), countdown 60s, navigation Settings |
+
+---
+
+## 11. Bugs connus à fixer
+
+### Analyses non sauvegardées dans Supabase
+- **Symptôme** : `/videos > Mes analyses` affiche `0 vidéos analysées` après refresh, même après plusieurs analyses réussies dans la session courante.
+- **Hypothèse** : `saveAnalysisToSupabase()` dans [src/utils/gemini.js](src/utils/gemini.js) est fire-and-forget avec `.warn` non bloquant — l'erreur passe silencieusement et l'utilisateur ne voit rien côté UI. Causes possibles : RLS policy sur `video_analyses` qui bloque l'insert anon, `userId` non passé, ou contrainte SQL violée.
+- **Reproduction** : 1) Analyser une vidéo (succès visible dans le rapport). 2) Hard refresh (Ctrl+Shift+R) ou navigation `/restore`. 3) Aller dans `/videos > Mes analyses` → vide.
+- **Priorité** : Medium — UX dégradée mais l'analyse fonctionne pleinement dans la session courante. Le cache Supabase n'est pas critique pour le pipeline de recréation (qui passe par l'URL TikTok directement).
+- **Action de diagnostic** : ouvrir la console Chrome F12 pendant une analyse et chercher `[Analyse] Sauvegarde Supabase échouée` ou tout warn/error contenant `supabase`. Vérifier ensuite les RLS policies de `video_analyses` dans Supabase Studio.
