@@ -1,6 +1,6 @@
 {
   "name": "importateur-de-buzz",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Détection, analyse et clonage de vidéos TikTok virales — NANAKIA",
   "private": true,
   "type": "module",

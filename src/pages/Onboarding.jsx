@@ -726,7 +726,7 @@ function StepReady({ onBackToKeys }) {
 
       <footer className="mt-8 text-center">
         <p className="text-xs text-on-surface-variant/50 font-body">
-          NANAKIA — IMPORTATEUR DE BUZZ V1.0
+          NANAKIA — IMPORTATEUR DE BUZZ v{__APP_VERSION__}
         </p>
         <p className="text-xs text-on-surface-variant/40 font-body mt-1">
           &copy; 2024 NANAKIA
@@ -741,7 +741,7 @@ function OnboardingFooter() {
   return (
     <footer className="mt-8 text-center">
       <p className="text-xs text-on-surface-variant/50 font-body">
-        NANAKIA — IMPORTATEUR DE BUZZ V1.0
+        NANAKIA — IMPORTATEUR DE BUZZ v{__APP_VERSION__}
       </p>
     </footer>
   )

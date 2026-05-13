@@ -11,7 +11,7 @@ export default function Layout() {
         </div>
         <footer className="px-8 py-4 text-center">
           <p className="text-xs text-on-surface-variant/50 font-body">
-            NANAKIA — IMPORTATEUR DE BUZZ V1.0
+            NANAKIA — IMPORTATEUR DE BUZZ v{__APP_VERSION__}
           </p>
         </footer>
       </main>

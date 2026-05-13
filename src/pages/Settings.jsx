@@ -321,10 +321,10 @@ export default function Settings() {
             <h2 className="font-headline font-black text-xs text-on-surface-variant uppercase tracking-widest mb-4">À propos</h2>
             <div className="space-y-1">
               <p className="font-body text-sm font-medium text-on-surface">
-                Importateur de Buzz v1.0
-                <span className="ml-2 bg-green-100 text-green-700 text-xs font-medium px-2 py-0.5 rounded-full">LATEST</span>
+                Importateur de Buzz v{__APP_VERSION__}
               </p>
-              <p className="font-body text-sm text-on-surface-variant">Par NANAKIA — nanakia.fr</p>
+              <p className="font-body text-xs text-on-surface-variant/60">Build : {__BUILD_DATE__}</p>
+              <p className="font-body text-sm text-on-surface-variant mt-2">Par NANAKIA — nanakia.fr</p>
               <p className="font-body text-xs text-on-surface-variant/60 mt-2">Formation : Importateur de Buzz</p>
             </div>
             <button onClick={() => navigate('/hub')} className="mt-6 w-full bg-secondary hover:bg-secondary/90 text-on-secondary font-body font-medium text-sm px-6 py-3 rounded-lg transition-colors flex items-center justify-center gap-2">
